@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Xml;
 using GrowthMass;
+using HarmonyLib;
 using AlienRace;
 using AlienRace.ExtendedGraphics;
 using RimWorld;
@@ -14,6 +15,7 @@ using Verse;
 
 class Program
 {
+    public static bool SkipDirty() => false; // Headless test has no initialized rendering scheduler.
     static int Main(string[] args)
     {
         string game = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
@@ -191,6 +193,18 @@ class Program
             "missing stage reference rejected");
         Check(Error("<profile>GM_Bulk</profile><minStage>GM_Hulk</minStage><maxStage>GM_Broad</maxStage>")?.Contains("reversed") == true,
             "reversed stage range rejected");
+        bulk.stages.Reverse(); // XML order now Hulk, Broad, Normal.
+        Check(bulk.HystereticStage(.35f, normal) == broad && bulk.HystereticStage(.70f, broad) == hulk &&
+            bulk.HystereticStage(.30f, broad) == broad && bulk.HystereticStage(.299f, broad) == normal,
+            "reordered checkpoints preserve progression and hysteresis");
+        Check(Match(stageCondition, bulk, broad, 350f) && Match(stageCondition, bulk, hulk, 700f) &&
+            !Match(stageCondition, bulk, normal, 0f), "reordered checkpoints preserve lower stage range");
+        var upperRange = Parse("<profile>GM_Bulk</profile><maxStage>GM_Broad</maxStage>");
+        Check(Match(upperRange, bulk, normal, 0f) && Match(upperRange, bulk, broad, 350f) &&
+            !Match(upperRange, bulk, hulk, 700f), "reordered checkpoints preserve maximum stage selection");
+        Check(Error("<profile>GM_Bulk</profile><minStage>GM_Hulk</minStage><maxStage>GM_Broad</maxStage>")?.Contains("reversed") == true &&
+            Error("<profile>GM_Bulk</profile><minStage>GM_Normal</minStage><maxStage>GM_Broad</maxStage>") == null,
+            "reordered checkpoints preserve reversed-range validation");
         var growthDef = new HediffDef { defName = GrowthAPI.DefName };
         DefDatabase<HediffDef>.Add(growthDef);
         Pawn MakePawn(string name, bool active)
@@ -226,5 +240,21 @@ class Program
                 stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(p), ref data),
                 "growth conditions work for " + race);
         }
+        DefDatabase<GrowthSettingsDef>.Add(new GrowthSettingsDef { defName = "GM_Settings", defaultProfile = bulk, maxMass = 1000f });
+        var changing = MakePawn("Human", true);
+        var growth = (Hediff_GrowthMass)GrowthAPI.GetCondition(changing);
+        typeof(Hediff_GrowthMass).GetField("realizedMass", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(growth, 400f);
+        typeof(Hediff_GrowthMass).GetField("lastStage", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(growth, broad);
+        Check(stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "active profile qualifies before change");
+        new Harmony("growthmass.smoketests.headless").Patch(
+            AccessTools.Method(typeof(PawnRenderer), "SetAllGraphicsDirty"),
+            prefix: new HarmonyMethod(typeof(Program), nameof(SkipDirty)));
+        GrowthAPI.SetProfile(changing, other);
+        Check(!stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "actual profile change removes eligibility");
+        GrowthAPI.SetProfile(changing, bulk);
+        Check(stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "actual profile restoration restores eligibility");
+        changing.health.hediffSet.hediffs.Remove(growth);
+        growth.PostRemoved();
+        Check(!stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "GrowthMass removal removes eligibility");
     }
 }

@@ -82,7 +82,7 @@ namespace GrowthMass
                 int position = StageIndex(currentProfile, currentStage?.defName);
                 if (position < 0) return false;
                 int minimum = minStage == null ? 0 : StageIndex(currentProfile, minStage);
-                int maximum = maxStage == null ? currentProfile.stages.Count - 1 : StageIndex(currentProfile, maxStage);
+                int maximum = maxStage == null ? int.MaxValue : StageIndex(currentProfile, maxStage);
                 if (minimum < 0 || maximum < minimum || position < minimum || position > maximum) return false;
             }
             return (!minKg.HasValue || mass >= minKg.Value) && (!maxKg.HasValue || mass <= maxKg.Value) &&
@@ -90,8 +90,19 @@ namespace GrowthMass
                    (!maxProgress.HasValue || progress <= maxProgress.Value);
         }
 
-        private static int StageIndex(GrowthProfileDef currentProfile, string name) =>
-            currentProfile.stages.FindIndex(entry => entry.stage?.defName == name);
+        // Match HystereticStage's numerical order without sorting or allocating per graphic evaluation.
+        private static int StageIndex(GrowthProfileDef currentProfile, string name)
+        {
+            float threshold = 0f;
+            bool found = false;
+            foreach (var entry in currentProfile.stages)
+                if (entry.stage?.defName == name) { threshold = entry.threshold; found = true; break; }
+            if (!found) return -1;
+            int rank = 0;
+            foreach (var entry in currentProfile.stages)
+                if (entry.stage != null && entry.threshold < threshold) rank++;
+            return rank;
+        }
 
         internal string ReferenceError(Func<string, GrowthProfileDef> getProfile,
             Func<string, GrowthStageDef> getStage)
