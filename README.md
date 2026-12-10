@@ -2,7 +2,7 @@
 
 **Build required.** See [INSTALL-v0.4.md](INSTALL-v0.4.md) for installation, XML rules, changes and validation limits. The archive has no compiled v0.4 DLL. The following material is retained as historical v0.3 documentation; the former compiled binary and test logs are not included.
 
-For the current Phase 6B growth ownership API and save lifecycle, see [PROVIDERS.md](PROVIDERS.md).
+For the current provider ownership API, limit policies, inspection controls and save lifecycle, see [PROVIDERS.md](PROVIDERS.md).
 
 ## Local RimWorld 1.7 build (2026-12-04)
 
@@ -66,7 +66,7 @@ float headScale = GrowthAPI.GetHeadScale(pawn);
 float size = GrowthAPI.GetBodySizeFactor(pawn);
 ```
 
-Events: `MassChanged(Pawn,float old,float current)`, `StageChanged(Pawn,GrowthStageDef old,GrowthStageDef current)`, `ProfileChanged(Pawn,GrowthProfileDef old,GrowthProfileDef current)`, and `RealizedMassChanged(Pawn,float old,float current)`. `MassChanged` fires only when the resolved target changes; `RealizedMassChanged` fires only when realized kilograms change. Direct writes to `Hediff.Severity` bypass contribution ownership and target events and can be overwritten by the next API mutation. The old MaxMass constant is now a property; recompile consumers and use GetMaxMass(pawn) for profile caps. No psychic energy is consumed or granted automatically. External growth systems should use the provider API in [PROVIDERS.md](PROVIDERS.md); Chaos integration is reserved for Phase 6D.
+Events: `MassChanged(Pawn,float old,float current)`, `StageChanged(Pawn,GrowthStageDef old,GrowthStageDef current)`, `ProfileChanged(Pawn,GrowthProfileDef old,GrowthProfileDef current)`, and `RealizedMassChanged(Pawn,float old,float current)`. `MassChanged` fires only when the resolved target changes; `RealizedMassChanged` fires only when realized kilograms change. Direct writes to `Hediff.Severity` bypass contribution ownership and target events and can be overwritten by the next API mutation. The old MaxMass constant is now a property; recompile consumers and use GetMaxMass(pawn) for profile caps. No psychic energy is consumed or granted automatically. External growth systems should use the provider API in [PROVIDERS.md](PROVIDERS.md); Chaos uses this API to submit psychic overflow without changing shared limits.
 
 ## Test checklist
 

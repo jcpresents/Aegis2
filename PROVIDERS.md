@@ -41,4 +41,38 @@ When a limit falls, the target is clamped immediately, but realized kilograms re
 
 The hediff saves `growthContributionVersion`, `independentGrowthMass`, `growthProviderMasses`, `realizedMass`, and `lastLimit`. A Phase 6B provider record without `offeredCapacity` loads with no offer. Older saves without ownership records initialize independent growth once from saved severity. Saved providers remain through deserialization so installed mods can register during startup or `LoadedGame`; GrowthMass removes unregistered requests and offers on the first playable update afterward. Registering later cannot restore a removed record. Restart after changing installed provider mods; hot removal is unsupported.
 
-Direct severity writes bypass ownership and events. The next API mutation or profile change resolves from saved contributions. Historical Chaos growth cannot be assigned automatically to independent or external ownership; Chaos migration belongs to Phase 6D.
+Direct severity writes bypass ownership and events. The next API mutation or profile change resolves from saved contributions. Historical Chaos growth cannot be assigned automatically to independent or external ownership; Chaos documents an explicit opt-in inspection and migration procedure for that ambiguity.
+
+## Inspecting ownership in game
+
+Enable Development mode, select an eligible pawn, and open the Growth inspector gizmo. It reports the selected profile and stage, target and realized kilograms, base and effective limits, realized normalized progress, independent requested and accepted kilograms, and a row for each provider's ID, requested and accepted kilograms, and capacity offer. The add, remove, and reset gizmos edit **independent** growth only. The immediate reset likewise cannot erase another provider's request. Save under a new name before changing a historical pawn's ownership; inspect each provider record and its source mod first. A legacy severity loaded as independent growth is ambiguous, so neither GrowthMass nor Chaos silently transfers it.
+
+The resolved target is the largest of accepted independent growth and every accepted provider request. Requests are never summed. For example, independent 250 kg, provider A 500 kg and provider B 700 kg resolve to 700 kg, subject to the pawn's effective limit. A provider must register its stable ID before writing and must release its own record when its condition ends. Chaos registers `trep.chaos:psychic-overflow`; its combined psychic overflow requests the same number of growth kilograms and its overflow capacity is a separate offer. GrowthMass owns physical limits and interpolation; Chaos owns stored energy.
+
+For a dedicated expanding profile, keep the definition inactive until explicitly installed and selected. A complete example lives in Chaos's `Examples/trep_ChaosGrowthProfile.xml`. The policy field is part of the profile definition:
+
+```xml
+<GrowthMass.GrowthProfileDef>
+  <defName>MyExpandingProfile</defName>
+  <label>expanding growth</label>
+  <maxMass>1000</maxMass>
+  <limitPolicy>AllowProviderExpansion</limitPolicy>
+  <!-- Add valid stages and progression curves for the desired appearance. -->
+</GrowthMass.GrowthProfileDef>
+```
+
+For conditional HAR graphics, a body addon's `<conditions>` list may contain the following alongside HAR race, gender, body-type or apparel conditions. The values use realized growth, not target mass:
+
+```xml
+<li Class="GrowthMass.ConditionGrowthState">
+  <profile>GM_Bulk</profile>
+  <minStage>GM_Broad</minStage>
+  <minKg>400</minKg>
+</li>
+```
+
+`minProgress` and `maxProgress` use realized kilograms divided by the **effective** limit; changing an accepted capacity offer can therefore change eligibility without changing realized kilograms. Stage ranges follow numerically ordered profile checkpoints and their hysteresis. See `Examples/GM_ConditionalAddons.xml.disabled` for an inactive directional human addon with separate stage and kilogram examples. Removing the example patch restores production appearances.
+
+## Load cleanup and undiscoverable pawns
+
+The first playable update after a load removes unregistered provider records from pawns in `PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead`. This covers ordinary map and world pawns but cannot guarantee discovery of a pawn owned inside another mod's nested or emergency holder. GrowthMass deliberately has no dependency on a containment mod. If a provider mod is removed while such a pawn is hidden, its stale record may survive the initial sweep. The conservative generic follow-up is a deferred, idempotent `CleanupPawnProviders(pawn)` at a normal pawn activation/ownership boundary after provider registration has finished, or an explicitly public cleanup method that a holder invokes when it releases a pawn. It must not purge records during deserialization or before installed mods can register, and it must not advance stasis-held pawns. This proposal is not implemented here; inspect a formerly hidden pawn after release before relying on an orphan request being gone.
