@@ -123,6 +123,7 @@ class Program
         var gizmos = typeof(GrowthAPI).Assembly.GetType("GrowthMass.Patches").GetMethod("Gizmos");
         Check(gizmos.GetParameters()[0].ParameterType == gizmos.ReturnType, "Harmony pass-through postfix result must be first parameter");
         GrowthGraphicChecks();
+        ProviderTests.Run();
         var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         foreach (var type in new[] { typeof(PawnRenderNode), typeof(PawnRenderer), typeof(PawnDrawParms), typeof(HediffWithComps) })
         {

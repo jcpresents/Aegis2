@@ -16,6 +16,43 @@ namespace GrowthMass
         private GrowthStageDef lastStage;
         private float lastMass = -1f;
         private float realizedMass = -1f;
+        // Severity remains the resolved target; these fields retain ownership of its inputs.
+        private int contributionVersion;
+        private float independentMass;
+        private List<GrowthProviderRecord> providerMasses = new List<GrowthProviderRecord>();
+        internal float IndependentMass => contributionVersion == 0 ? Mathf.Clamp(Severity, 0f, GrowthAPI.GetMaxMass(pawn)) : independentMass;
+        internal IEnumerable<GrowthProviderRecord> ProviderMasses => providerMasses ?? Enumerable.Empty<GrowthProviderRecord>();
+        internal void InitializeOwnership()
+        {
+            if (contributionVersion == 0)
+            {
+                // Legacy saves have only severity. Do this once, including when it is zero.
+                independentMass = Mathf.Clamp(Severity, 0f, GrowthAPI.GetMaxMass(pawn));
+                contributionVersion = 1;
+            }
+            providerMasses ??= new List<GrowthProviderRecord>();
+        }
+        internal void SetIndependent(float kilograms) { InitializeOwnership(); independentMass = kilograms; }
+        internal void SetProvider(string id, float kilograms)
+        {
+            InitializeOwnership();
+            var entry = providerMasses.FirstOrDefault(x => x.id == id);
+            if (entry == null) providerMasses.Add(new GrowthProviderRecord { id = id, requestedMass = kilograms });
+            else entry.requestedMass = kilograms;
+        }
+        internal bool RemoveProvider(string id) { InitializeOwnership(); return providerMasses.RemoveAll(x => x.id == id) != 0; }
+        internal bool RemoveUnregisteredProviders(Func<string,bool> registered)
+        {
+            InitializeOwnership();
+            return providerMasses.RemoveAll(x => !registered(x.id)) != 0;
+        }
+        internal float ResolveTarget(float limit)
+        {
+            float target = Mathf.Clamp(independentMass, 0f, limit);
+            foreach (var entry in ProviderMasses) target = Mathf.Max(target, Mathf.Min(entry.requestedMass, limit));
+            return target;
+        }
+        internal void ClampIndependent(float limit) { InitializeOwnership(); independentMass = Mathf.Clamp(independentMass, 0f, limit); }
         internal float RealizedMass => Mathf.Clamp(realizedMass < 0f ? GrowthAPI.GetMass(pawn) : realizedMass, 0f, GrowthAPI.GetMaxMass(pawn));
         internal GrowthStageDef CurrentStage => lastStage;
         internal void InitializeRealized() { if (realizedMass < 0f) realizedMass = GrowthAPI.GetMass(pawn); }
@@ -37,12 +74,26 @@ namespace GrowthMass
         public override void ExposeData()
         {
             base.ExposeData();
+            if (Scribe.mode == LoadSaveMode.Saving) InitializeOwnership();
+            Scribe_Values.Look(ref contributionVersion, "growthContributionVersion", 0);
+            Scribe_Values.Look(ref independentMass, "independentGrowthMass", 0f);
+            Scribe_Collections.Look(ref providerMasses, "growthProviderMasses", LookMode.Deep);
             Scribe_Defs.Look(ref profile, "growthProfile");
             Scribe_Defs.Look(ref originalBody, "originalBody");
             Scribe_Defs.Look(ref appliedBody, "appliedBody");
             Scribe_Defs.Look(ref lastStage, "lastStage");
             Scribe_Values.Look(ref lastMass, "lastMass", -1f);
             Scribe_Values.Look(ref realizedMass, "realizedMass", -1f);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                InitializeOwnership();
+                // An unavailable provider is retained until the loaded game has finished
+                // giving installed mods an opportunity to register their identifiers.
+                providerMasses = providerMasses.Where(x => x != null && GrowthAPI.ValidProviderId(x.id) &&
+                    !float.IsNaN(x.requestedMass) && !float.IsInfinity(x.requestedMass) && x.requestedMass >= 0f)
+                    .GroupBy(x => x.id, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+                Severity = ResolveTarget(GrowthAPI.GetMaxMass(pawn));
+            }
         }
         public override void TickInterval(int delta)
         {
@@ -110,7 +161,7 @@ namespace GrowthMass
 
     }
 
-    public static class GrowthAPI
+    public static partial class GrowthAPI
     {
         public const string DefName = "GM_GrowthMass";
         public static float MaxMass => GrowthSettingsDef.Current.maxMass;
@@ -158,30 +209,42 @@ namespace GrowthMass
         {
             if (!IsEligible(pawn) || pawn.Dead) throw new ArgumentException("Expected a living humanlike pawn with health.");
             var h = Condition(pawn);
-            if (h != null) return h;
+            if (h != null) { h.InitializeOwnership(); return h; }
             h = (Hediff_GrowthMass)HediffMaker.MakeHediff(DefDatabase<HediffDef>.GetNamed(DefName), pawn);
-            pawn.health.AddHediff(h); h.Refresh(false); return h;
+            pawn.health.AddHediff(h); h.InitializeOwnership(); h.Refresh(false); return h;
+        }
+        private static float ApplyTarget(Pawn pawn, Hediff_GrowthMass h, float old)
+        {
+            float target = h.ResolveTarget(GetMaxMass(pawn));
+            if (old == target) return old;
+            h.InitializeRealized(); h.Severity = target; h.Advance(0); h.Refresh(true);
+            float actual = GetMass(pawn);
+            if (old != actual) Raise(MassChanged,pawn,old,actual);
+            return actual;
         }
         public static float SetMass(Pawn pawn, float kilograms)
         {
             if (float.IsNaN(kilograms) || float.IsInfinity(kilograms)) throw new ArgumentOutOfRangeException(nameof(kilograms));
             var h = Ensure(pawn); h.InitializeRealized(); float old = GetMass(pawn);
-            h.Severity = Mathf.Clamp(kilograms, 0f, GetMaxMass(pawn));
-            h.Advance(0); h.Refresh(true); float actual = GetMass(pawn);
-            if (old != actual) Raise(MassChanged,pawn,old,actual);
-            return actual;
+            h.SetIndependent(Mathf.Clamp(kilograms, 0f, GetMaxMass(pawn)));
+            return ApplyTarget(pawn,h,old);
         }
         public static float SetMassImmediate(Pawn p, float kg)
         {
             float result = SetMass(p, kg);
-            var h = Condition(p); h.Advance(0, true); h.Refresh(true, true); return result;
+            var h = Condition(p);
+            float highestProvider = h.ProviderMasses.Select(x => Mathf.Min(x.requestedMass, GetMaxMass(p))).DefaultIfEmpty(-1f).Max();
+            // A shadowed independent request must not instantly finish a provider's growth.
+            if (highestProvider <= 0f || h.IndependentMass > highestProvider) { h.Advance(0, true); h.Refresh(true, true); }
+            return result;
         }
-        public static float AddMass(Pawn p, float kg) => SetMass(p, GetMass(p) + kg);
+        public static float AddMass(Pawn p, float kg) => SetMass(p, GetIndependentMass(p) + kg);
         public static float RemoveMass(Pawn p, float kg) { if (kg < 0) throw new ArgumentOutOfRangeException(nameof(kg)); return AddMass(p,-kg); }
         public static void SetProfile(Pawn p, GrowthProfileDef profile)
         {
             var h = Ensure(p); var old = GetProfile(p); float oldMass = GetMass(p);
-            h.InitializeRealized(); h.profile = profile; h.Severity = Mathf.Min(oldMass,GetMaxMass(p)); h.Advance(0); h.Refresh(false,true,true);
+            h.InitializeRealized(); h.profile = profile; h.ClampIndependent(GetMaxMass(p));
+            h.Severity = h.ResolveTarget(GetMaxMass(p)); h.Advance(0); h.Refresh(false,true,true);
             if (old != GetProfile(p)) Raise(ProfileChanged,p,old,GetProfile(p));
             if (oldMass != GetMass(p)) Raise(MassChanged,p,oldMass,GetMass(p));
         }
