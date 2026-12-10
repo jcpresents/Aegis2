@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inactive proof. Copy to Patches/GM_ConditionalAddons.xml only in a disposable
+     RimWorld 1.7 test configuration, then remove it after testing. -->
+<Patch>
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/AlienRace.RaceSettings[defName="HAR_AlienRaceSettings_Humans"]</xpath>
+    <value>
+      <universalBodyAddons>
+        <li>
+          <name>GM_Bulk_BroadStageArrow</name>
+          <path>GrowthMass/Proof/GM_StageArrow</path>
+          <drawSize>(0.6,0.6)</drawSize>
+          <drawSizePortrait>(0.6,0.6)</drawSizePortrait>
+          <inFrontOfBody>true</inFrontOfBody>
+          <conditions>
+            <li Class="GrowthMass.ConditionGrowthState">
+              <profile>GM_Bulk</profile>
+              <minStage>GM_Broad</minStage>
+            </li>
+          </conditions>
+        </li>
+        <li>
+          <name>GM_Bulk_400KgArrow</name>
+          <path>GrowthMass/Proof/GM_StageArrow</path>
+          <drawSize>(0.3,0.3)</drawSize>
+          <drawSizePortrait>(0.3,0.3)</drawSizePortrait>
+          <inFrontOfBody>true</inFrontOfBody>
+          <conditions>
+            <li Class="GrowthMass.ConditionGrowthState">
+              <profile>GM_Bulk</profile>
+              <minKg>400</minKg>
+            </li>
+          </conditions>
+        </li>
+      </universalBodyAddons>
+    </value>
+  </Operation>
+</Patch>

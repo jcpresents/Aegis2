@@ -107,3 +107,55 @@ speed along the same curve. This multiplies the otherwise calculated movement
 speed; it does not change the base movement stat. Other profiles are unchanged.
 Tune Titan's `stats/MoveSpeed/factor` points in `Defs/GrowthDefs/Profiles.xml` and
 restart RimWorld. No DLL rebuild is required for curve edits.
+
+## Phase 5: HAR conditional growth graphics (RimWorld 1.7)
+
+HAR 1.7 can deserialize `GrowthMass.ConditionGrowthState` in a body addon's
+`conditions` list. The condition reads the pawn's **realized** growth state;
+target mass alone never makes it true. It returns false unless the pawn has an
+active `GM_GrowthMass` hediff, even though `GrowthAPI.GetStage` supplies an
+initial default stage for pawns without that hediff. It does not alter or
+serialize the pawn, use randomness, or change existing rendering hooks.
+
+Place one or more fields inside `<li Class="GrowthMass.ConditionGrowthState">`
+under a HAR `<conditions>` list:
+
+| Field | Meaning |
+| --- | --- |
+| `profile` | Exact `GrowthProfileDef` defName. |
+| `stage` | Exact current `GrowthStageDef` defName. Use this **or** a stage range. |
+| `minStage`, `maxStage` | Inclusive endpoints ordered by the current profile's checkpoints; either may be omitted. Uses the current hysteretic stage. |
+| `minKg`, `maxKg` | Inclusive bounds on realized growth mass in kilograms. |
+| `minProgress`, `maxProgress` | Inclusive bounds on realized mass divided by that profile's mass limit, from 0 to 1. |
+
+All supplied fields must match. Multiple HAR conditions on an addon use HAR's
+normal combination rules, so race, gender, body type and apparel conditions
+can be added alongside the growth condition. HAR's `And`, `Or` and `Not`
+condition collections remain available. Unknown fields, duplicate fields,
+empty selectors, nonfinite numbers, negative kilogram bounds, out-of-range
+progress, reversed bounds and conflicting exact/range stage selectors are
+rejected while XML loads. Missing profile or stage definitions and stage ranges
+reversed for a named profile log a Growth Mass error at startup and never match.
+An endpoint stage absent from the pawn's current profile also never matches.
+
+`Examples/GM_ConditionalAddons.xml.disabled` is an **inactive** working example
+for the HAR human RaceSettings' universal body addons. Its larger magenta
+directional marker appears for `GM_Bulk` on entering `GM_Broad` at 35% realized
+progress, stays visible through `GM_Hulk`, and disappears only below Broad's
+30% exit threshold. A smaller marker independently appears at 400 realized kg
+while the pawn remains in the same stage. The included four directional PNGs
+are generated reproducibly by `Examples/MakeDirectionalMarker.ps1`; replace
+their path with your own wings, horns or markings. To try the example, copy it
+to `Patches/GM_ConditionalAddons.xml` in GrowthMass for a disposable 1.7 game,
+restart, then remove that copy and restart after testing. The example leaves
+production appearances unchanged while inactive. For custom HAR races, place
+the same condition in the race's own body addon configuration or use an
+appropriate HAR universal addon.
+
+GrowthMass already dirties the render tree on stage, body, profile, activation
+and reset changes. It now also dirties graphics only when a configured
+continuous kilogram or progress condition changes truth value between realized
+refreshes. RimWorld's `PawnRenderer.SetAllGraphicsDirty` also invalidates the
+portrait cache. No render tree rebuild is added on ordinary interpolation
+ticks where conditions stay unchanged. A saved pawn's realized mass and stage
+are read again when its graphics are built after loading.

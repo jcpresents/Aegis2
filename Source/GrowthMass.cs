@@ -84,9 +84,12 @@ namespace GrowthMass
             }
             var previous = lastStage;
             float previousMass = lastMass;
+            bool visualBoundaryCrossed = !force && previous == stage &&
+                ConditionGrowthState.CrossedContinuousBoundary(GrowthAPI.GetProfile(pawn), previous, stage, previousMass, mass);
             lastStage = stage; lastMass = mass;
             // Scale is evaluated at render time; rebuilding the tree every interpolation step is expensive.
-            if (force || previous != stage || bodyChanged || (previousMass <= 0f) != (mass <= 0f)) pawn.Drawer?.renderer?.SetAllGraphicsDirty();
+            if (force || previous != stage || bodyChanged || visualBoundaryCrossed ||
+                (previousMass <= 0f) != (mass <= 0f)) pawn.Drawer?.renderer?.SetAllGraphicsDirty();
             if (previousMass >= 0f && previousMass != mass) GrowthAPI.RaiseRealized(pawn, previousMass, mass);
             if (previous != stage && previousMass >= 0f)
             {
@@ -191,6 +194,7 @@ namespace GrowthMass
         static Bootstrap()
         {
             GrowthRaceRules.Initialize();
+            ConditionGrowthState.ValidateLoadedReferences();
             var harmony = new Harmony("growthmass.core");
             Install(harmony, "physical size", () => harmony.Patch(AccessTools.PropertyGetter(typeof(Pawn), "BodySize"), postfix: HM(nameof(Patches.BodySize))));
             Install(harmony, "render root", () => {

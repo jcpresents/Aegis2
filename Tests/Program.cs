@@ -5,8 +5,10 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Xml;
 using GrowthMass;
 using AlienRace;
+using AlienRace.ExtendedGraphics;
 using RimWorld;
 using Verse;
 
@@ -118,12 +120,111 @@ class Program
             "restoration clears applied body state");
         var gizmos = typeof(GrowthAPI).Assembly.GetType("GrowthMass.Patches").GetMethod("Gizmos");
         Check(gizmos.GetParameters()[0].ParameterType == gizmos.ReturnType, "Harmony pass-through postfix result must be first parameter");
+        GrowthGraphicChecks();
         var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         foreach (var type in new[] { typeof(PawnRenderNode), typeof(PawnRenderer), typeof(PawnDrawParms), typeof(HediffWithComps) })
         {
             foreach (var m in type.GetMethods(flags).Where(m => m.Name == "GetTransform" || m.Name == "ParallelGetPreRenderResults" || m.Name == "TickInterval"))
                 Console.WriteLine("HOOK: " + type.Name + "." + m + " [" + string.Join(", ", m.GetParameters().Select(p => p.Name)) + "]");
             foreach (var f in type.GetFields(flags).Where(f => f.Name == "parent" || f.Name == "pawn")) Console.WriteLine("FIELD: " + type.Name + "." + f);
+        }
+    }
+
+    static void GrowthGraphicChecks()
+    {
+        var normal = new GrowthStageDef { defName = "GM_Normal" };
+        var broad = new GrowthStageDef { defName = "GM_Broad" };
+        var hulk = new GrowthStageDef { defName = "GM_Hulk" };
+        var bulk = new GrowthProfileDef { defName = "GM_Bulk", maxMass = 1000f };
+        bulk.stages.Add(new GrowthCheckpoint { threshold = 0f, stage = normal });
+        bulk.stages.Add(new GrowthCheckpoint { threshold = .35f, exitThreshold = .30f, stage = broad });
+        bulk.stages.Add(new GrowthCheckpoint { threshold = .70f, exitThreshold = .65f, stage = hulk });
+        var other = new GrowthProfileDef { defName = "Other", maxMass = 2000f };
+        other.stages.AddRange(bulk.stages);
+        ConditionGrowthState Parse(string content)
+        {
+            var xml = new XmlDocument(); xml.LoadXml("<li>" + content + "</li>");
+            var result = new ConditionGrowthState(); result.LoadDataFromXmlCustom(xml.DocumentElement);
+            return result;
+        }
+        var matches = typeof(ConditionGrowthState).GetMethod("Matches", BindingFlags.NonPublic | BindingFlags.Instance);
+        bool Match(ConditionGrowthState c, GrowthProfileDef p, GrowthStageDef s, float kg) =>
+            (bool)matches.Invoke(c, new object[] { p, s, kg, kg / p.Limit });
+        var crossed = typeof(ConditionGrowthState).GetMethod("CrossedContinuousBoundary", BindingFlags.NonPublic | BindingFlags.Static);
+        bool Cross(float before, float after) => (bool)crossed.Invoke(null,
+            new object[] { bulk, broad, broad, before, after });
+        var stageCondition = Parse("<profile>GM_Bulk</profile><minStage>GM_Broad</minStage>");
+        Check(!Match(stageCondition, bulk, normal, 349f), "graphic absent before Broad");
+        Check(Match(stageCondition, bulk, broad, 350f), "graphic appears on entering Broad");
+        Check(Match(stageCondition, bulk, hulk, 700f), "graphic remains through Hulk");
+        Check(Match(stageCondition, bulk, broad, 300f) && !Match(stageCondition, bulk, normal, 299f),
+            "graphic follows stage hysteresis on exit");
+        Check(!Match(stageCondition, other, broad, 700f), "profile selector excludes other profile");
+        var kgCondition = Parse("<profile>GM_Bulk</profile><minKg>400</minKg>");
+        Check(!Match(kgCondition, bulk, broad, 399f) && Match(kgCondition, bulk, broad, 400f),
+            "realized kilograms independent of stage");
+        Check(Cross(399f, 400f) && Cross(400f, 399f) && !Cross(401f, 402f),
+            "graphic refresh only when continuous condition changes");
+        var progressCondition = Parse("<minProgress>0.5</minProgress>");
+        Check(Match(progressCondition, bulk, broad, 600f) && !Match(progressCondition, other, broad, 600f),
+            "normalized progress uses each profile limit");
+        Check(!Match(kgCondition, bulk, normal, 0f) && Match(kgCondition, bulk, hulk, 800f),
+            "immediate growth and reset use realized mass");
+        foreach (var bad in new[] { "", "<minKg>NaN</minKg>", "<minKg>-1</minKg>",
+            "<minProgress>1.1</minProgress>", "<minKg>500</minKg><maxKg>400</maxKg>",
+            "<stage>GM_Broad</stage><minStage>GM_Normal</minStage>", "<unknown>1</unknown>" })
+        {
+            bool rejected = false;
+            try { Parse(bad); } catch (FormatException) { rejected = true; }
+            Check(rejected, "invalid graphic condition rejected: " + bad);
+        }
+        var referenceCheck = typeof(ConditionGrowthState).GetMethod("ReferenceError", BindingFlags.NonPublic | BindingFlags.Instance);
+        Func<string, GrowthProfileDef> profiles = name => name == "GM_Bulk" ? bulk : null;
+        Func<string, GrowthStageDef> stages = name =>
+            name == "GM_Normal" ? normal : name == "GM_Broad" ? broad : name == "GM_Hulk" ? hulk : null;
+        string Error(string xml) => (string)referenceCheck.Invoke(Parse(xml), new object[] { profiles, stages });
+        Check(Error("<profile>GM_Bulk</profile><minStage>GM_Broad</minStage>") == null,
+            "valid graphic references accepted");
+        Check(Error("<profile>MissingProfile</profile>")?.Contains("unknown profile") == true,
+            "missing profile reference rejected");
+        Check(Error("<stage>MissingStage</stage>")?.Contains("unknown stage") == true,
+            "missing stage reference rejected");
+        Check(Error("<profile>GM_Bulk</profile><minStage>GM_Hulk</minStage><maxStage>GM_Broad</maxStage>")?.Contains("reversed") == true,
+            "reversed stage range rejected");
+        var growthDef = new HediffDef { defName = GrowthAPI.DefName };
+        DefDatabase<HediffDef>.Add(growthDef);
+        Pawn MakePawn(string name, bool active)
+        {
+            var race = new ThingDef_AlienRace { defName = name,
+                race = new RaceProperties { intelligence = Intelligence.Humanlike },
+                alienRace = new ThingDef_AlienRace.AlienSettings {
+                    generalSettings = new GeneralSettings { alienPartGenerator = new AlienPartGenerator() }
+                } };
+            var p = new Pawn { def = race };
+            p.health = new Pawn_HealthTracker(p);
+            if (active)
+            {
+                var h = new Hediff_GrowthMass { pawn = p, def = growthDef, profile = bulk, Severity = 600f };
+                typeof(Hediff_GrowthMass).GetField("realizedMass", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(h, 300f);
+                typeof(Hediff_GrowthMass).GetField("lastStage", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(h, normal);
+                p.health.hediffSet.hediffs.Add(h);
+            }
+            return p;
+        }
+        var data = new ResolveData();
+        Check(!stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(MakePawn("Human", false)), ref data),
+            "pawn without GrowthMass never qualifies");
+        Check(!kgCondition.Satisfied(new ExtendedGraphicsPawnWrapper(MakePawn("Human", true)), ref data),
+            "target mass above threshold does not replace realized mass");
+        foreach (var race in new[] { "Human", "CustomHarRace" })
+        {
+            var p = MakePawn(race, true);
+            var h = (Hediff_GrowthMass)p.health.hediffSet.hediffs[0];
+            typeof(Hediff_GrowthMass).GetField("realizedMass", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(h, 400f);
+            typeof(Hediff_GrowthMass).GetField("lastStage", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(h, broad);
+            Check(kgCondition.Satisfied(new ExtendedGraphicsPawnWrapper(p), ref data) &&
+                stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(p), ref data),
+                "growth conditions work for " + race);
         }
     }
 }
