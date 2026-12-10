@@ -35,6 +35,12 @@ static class ProviderTests
         return pawn;
     }
     static Hediff_GrowthMass Hediff(Pawn pawn) => (Hediff_GrowthMass)GrowthAPI.GetCondition(pawn);
+    static bool ConditionCrossed(GrowthProfileDef profile, GrowthStageDef stage, float before, float after, float oldLimit, float newLimit) =>
+        (bool)typeof(ConditionGrowthState).GetMethod("CrossedContinuousBoundary", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { profile, stage, stage, before, after, oldLimit, newLimit });
+    static bool ConditionMatches(ConditionGrowthState condition, GrowthProfileDef profile, GrowthStageDef stage, float mass, float progress) =>
+        (bool)typeof(ConditionGrowthState).GetMethod("Matches", BindingFlags.NonPublic | BindingFlags.Instance)
+            .Invoke(condition, new object[] { profile, stage, mass, progress });
     static void Advance(Pawn pawn, int ticks)
     {
         var h = Hediff(pawn);
@@ -84,6 +90,7 @@ static class ProviderTests
         var normal = new GrowthStageDef { defName = "ProviderNormal" };
         var broad = new GrowthStageDef { defName = "ProviderBroad" };
         var profile = new GrowthProfileDef { defName = "ProviderProfile", maxMass = 1000f, growthSeconds = 20f, regressionSeconds = 20f };
+        Check(profile.limitPolicy == GrowthLimitPolicy.ProfileOnly, "ProfileOnly is the default limit policy");
         profile.stages.Add(new GrowthCheckpoint { threshold = 0f, stage = normal });
         profile.stages.Add(new GrowthCheckpoint { threshold = .35f, stage = broad });
         var small = new GrowthProfileDef { defName = "ProviderSmall", maxMass = 600f, growthSeconds = 20f, regressionSeconds = 20f };
@@ -212,6 +219,8 @@ static class ProviderTests
         Check(GrowthAPI.GetIndependentMass(loaded) == 500f && GrowthAPI.GetMass(loaded) == 800f &&
             GrowthAPI.GetProviderMass(loaded, alpha) == 800f && GrowthAPI.GetProviderMass(loaded, beta) == 650f,
             "native save/load retains independent growth and multiple providers");
+        Check(GrowthAPI.GetProviderOfferedCapacity(loaded, alpha) == null,
+            "Phase 6B provider records without offers load with no capacity offer");
         var externalOnly = Pawn(profile);
         GrowthAPI.SetProviderMass(externalOnly, alpha, 800f);
         var externalLoaded = RoundTrip(externalOnly, profile);
@@ -249,5 +258,135 @@ static class ProviderTests
         Advance(visual, 600);
         Check(condition.Satisfied(new ExtendedGraphicsPawnWrapper(visual), ref data),
             "realized provider growth activates graphic condition after threshold crossing");
+        var expanding = new GrowthProfileDef { defName = "ProviderExpanding", maxMass = 1000f,
+            limitPolicy = GrowthLimitPolicy.AllowProviderExpansion, growthSeconds = 20f, regressionSeconds = 20f };
+        expanding.stages.AddRange(profile.stages);
+        var policyPawn = Pawn(profile);
+        Check(GrowthAPI.SetProviderGrowth(policyPawn, alpha, 1400f, 1600f) == 1000f &&
+            GrowthAPI.GetBaseMaxMass(policyPawn) == 1000f && GrowthAPI.GetMaxMass(policyPawn) == 1000f &&
+            GrowthAPI.GetProviderContributions(policyPawn)[0].OfferedCapacity == 1600f,
+            "ProfileOnly stores an offer but does not activate expansion");
+        GrowthAPI.SetProfile(policyPawn, expanding);
+        Check(GrowthAPI.GetMaxMass(policyPawn) == 1600f && GrowthAPI.GetMass(policyPawn) == 1400f &&
+            GrowthAPI.GetProviderContributions(policyPawn)[0].AcceptedMass == 1400f,
+            "opting into provider expansion accepts the saved request");
+        GrowthAPI.SetMass(policyPawn, 1500f);
+        Check(GrowthAPI.GetIndependentMass(policyPawn) == 1000f && GrowthAPI.GetAcceptedIndependentMass(policyPawn) == 1000f,
+            "independent growth remains capped at the base profile limit");
+        var second = Pawn(expanding);
+        GrowthAPI.SetProviderGrowth(second, alpha, 1200f, 1400f);
+        GrowthAPI.SetProviderGrowth(second, beta, 1700f, 1800f);
+        Check(GrowthAPI.GetMaxMass(second) == 1800f && GrowthAPI.GetMass(second) == 1700f,
+            "largest valid offer sets effective limit across providers");
+        var sharedCeiling = Pawn(expanding);
+        GrowthAPI.SetProviderGrowth(sharedCeiling, alpha, 100f, 1600f);
+        GrowthAPI.SetProviderMass(sharedCeiling, beta, 1500f);
+        Check(GrowthAPI.GetMass(sharedCeiling) == 1500f && GrowthAPI.GetProviderContributions(sharedCeiling)[1].AcceptedMass == 1500f,
+            "one provider's offer supplies a shared ceiling for another provider's request");
+        GrowthAPI.SetProviderMass(sharedCeiling, alpha, 200f);
+        Check(GrowthAPI.GetProviderOfferedCapacity(sharedCeiling, alpha) == 1600f &&
+            GrowthAPI.GetMass(sharedCeiling) == 1500f,
+            "Phase 6B request setter preserves an existing capacity offer");
+        Check(GrowthAPI.GetMaxMass(Pawn(expanding)) == 1000f,
+            "capacity offers remain isolated to their pawn");
+        GrowthAPI.WithdrawProviderCapacity(second, beta);
+        Check(GrowthAPI.GetMaxMass(second) == 1400f && GrowthAPI.GetMass(second) == 1400f &&
+            GrowthAPI.GetProviderMass(second, beta) == 1700f,
+            "withdrawing an offer retains the request and lowers target");
+        GrowthAPI.ReleaseProvider(second, alpha);
+        Check(GrowthAPI.GetMaxMass(second) == 1000f && GrowthAPI.GetMass(second) == 1000f,
+            "provider release removes both its request and capacity offer");
+        Throws<ArgumentOutOfRangeException>(() => GrowthAPI.SetProviderGrowth(second, alpha, 1f, 0f), "zero offer rejected");
+        Throws<ArgumentOutOfRangeException>(() => GrowthAPI.SetProviderGrowth(second, alpha, 1f, -1f), "negative offer rejected");
+        Throws<ArgumentOutOfRangeException>(() => GrowthAPI.SetProviderGrowth(second, alpha, 1f, float.NaN), "NaN offer rejected");
+        Throws<ArgumentOutOfRangeException>(() => GrowthAPI.SetProviderGrowth(second, alpha, 1f, float.PositiveInfinity), "infinite offer rejected");
+        Check(GrowthAPI.GetProviderMass(second, alpha) == 0f && GrowthAPI.GetMaxMass(second) == 1000f,
+            "rejected atomic updates leave provider state unchanged");
+        var changingLimit = Pawn(expanding);
+        GrowthAPI.SetMassImmediate(changingLimit, 400f);
+        Check(GrowthAPI.GetStage(changingLimit) == broad, "base limit establishes Broad stage at 400 kg");
+        int effectiveEvents = 0, spuriousMass = 0, spuriousRealized = 0;
+        Action<Pawn,float,float> onLimit = (pawn, old, now) => { if (pawn == changingLimit) effectiveEvents++; };
+        Action<Pawn,float,float> onMass = (pawn, old, now) => { if (pawn == changingLimit) spuriousMass++; };
+        Action<Pawn,float,float> onRealized = (pawn, old, now) => { if (pawn == changingLimit) spuriousRealized++; };
+        GrowthAPI.EffectiveLimitChanged += onLimit;
+        GrowthAPI.MassChanged += onMass;
+        GrowthAPI.RealizedMassChanged += onRealized;
+        try
+        {
+            GrowthAPI.SetProviderGrowth(changingLimit, alpha, 400f, 1600f);
+            Check(GrowthAPI.GetMass(changingLimit) == 400f && GrowthAPI.GetRealizedMass(changingLimit) == 400f &&
+                GrowthAPI.GetStage(changingLimit) == normal && effectiveEvents == 1 && spuriousMass == 0 && spuriousRealized == 0,
+                "limit-only expansion refreshes stage without inventing mass events");
+            GrowthAPI.SetProviderGrowth(changingLimit, alpha, 400f, 1600f);
+            Check(effectiveEvents == 1, "identical capacity offer emits no limit event");
+            GrowthAPI.WithdrawProviderCapacity(changingLimit, alpha);
+            Check(GrowthAPI.GetStage(changingLimit) == broad && effectiveEvents == 2 && spuriousRealized == 0,
+                "withdrawal restores stage using realized normalized progress");
+        }
+        finally
+        {
+            GrowthAPI.EffectiveLimitChanged -= onLimit;
+            GrowthAPI.MassChanged -= onMass;
+            GrowthAPI.RealizedMassChanged -= onRealized;
+        }
+        var overgrown = Pawn(expanding);
+        GrowthAPI.SetProviderGrowth(overgrown, alpha, 1400f, 1600f);
+        Advance(overgrown, 1200);
+        Check(GrowthAPI.GetRealizedMass(overgrown) == 1400f && GrowthAPI.GetRealizedNormalized(overgrown) < 1f,
+            "expanded provider growth realizes mass above the base limit");
+        GrowthAPI.WithdrawProviderCapacity(overgrown, alpha);
+        Check(GrowthAPI.GetMass(overgrown) == 1000f && GrowthAPI.GetRealizedMass(overgrown) == 1400f &&
+            GrowthAPI.GetRealizedNormalized(overgrown) == 1f,
+            "lowering limit preserves realized kilograms and bounds normalized progress");
+        Advance(overgrown, 60);
+        Check(GrowthAPI.GetRealizedMass(overgrown) < 1400f && GrowthAPI.GetRealizedMass(overgrown) > 1000f,
+            "over-limit realized mass regresses through normal interpolation");
+        var shrinkingProfile = Pawn(profile);
+        GrowthAPI.SetMassImmediate(shrinkingProfile, 900f);
+        GrowthAPI.SetProfile(shrinkingProfile, small);
+        Check(GrowthAPI.GetMass(shrinkingProfile) == 600f && GrowthAPI.GetRealizedMass(shrinkingProfile) == 900f &&
+            GrowthAPI.GetRealizedNormalized(shrinkingProfile) == 1f,
+            "profile limit reduction preserves actual kilograms and bounds normalized progress");
+        Advance(shrinkingProfile, 60);
+        Check(GrowthAPI.GetRealizedMass(shrinkingProfile) < 900f && GrowthAPI.GetRealizedMass(shrinkingProfile) > 600f,
+            "profile limit reduction regresses smoothly");
+        var progressXml = new XmlDocument(); progressXml.LoadXml("<li><minProgress>0.8</minProgress></li>");
+        var progressCondition = new ConditionGrowthState(); progressCondition.LoadDataFromXmlCustom(progressXml.DocumentElement);
+        Check(ConditionCrossed(expanding, broad, 900f, 900f, 1000f, 1600f),
+            "normalized graphic boundary detects effective limit changes without mass change");
+        Check(ConditionMatches(progressCondition, expanding, broad, 900f, .9f) &&
+            !ConditionMatches(progressCondition, expanding, broad, 900f, .5625f),
+            "normalized condition changes only because its effective denominator changes");
+        Check(ConditionMatches(condition, expanding, broad, 900f, .9f) ==
+            ConditionMatches(condition, expanding, broad, 900f, .5625f),
+            "absolute kilogram graphic condition ignores denominator changes");
+        var savedOffer = Pawn(profile);
+        GrowthAPI.SetProviderGrowth(savedOffer, alpha, 700f, 1600f);
+        var loadedOffer = RoundTrip(savedOffer, profile);
+        Check(GrowthAPI.GetProviderOfferedCapacity(loadedOffer, alpha) == 1600f,
+            "native save/load retains capacity offer");
+        GrowthAPI.SetProfile(loadedOffer, expanding);
+        Check(GrowthAPI.GetMaxMass(loadedOffer) == 1600f,
+            "saved offer activates after switching to an expanding profile");
+        var smallerExpanding = new GrowthProfileDef { defName = "ProviderSmallerExpanding", maxMass = 600f,
+            limitPolicy = GrowthLimitPolicy.AllowProviderExpansion, growthSeconds = 20f, regressionSeconds = 20f };
+        smallerExpanding.stages.AddRange(profile.stages);
+        GrowthAPI.SetMass(loadedOffer, 900f);
+        GrowthAPI.SetProfile(loadedOffer, smallerExpanding);
+        Check(GrowthAPI.GetBaseMaxMass(loadedOffer) == 600f && GrowthAPI.GetMaxMass(loadedOffer) == 1600f &&
+            GrowthAPI.GetIndependentMass(loadedOffer) == 600f && GrowthAPI.GetMass(loadedOffer) == 700f,
+            "profile change adjusts independent base cap while retaining external offer");
+        var orphanOffer = Pawn(expanding);
+        GrowthAPI.SetMassImmediate(orphanOffer, 500f);
+        var orphanRecords = (List<GrowthProviderRecord>)typeof(Hediff_GrowthMass)
+            .GetField("providerMasses", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Hediff(orphanOffer));
+        orphanRecords.Add(new GrowthProviderRecord { id = "removed.mod:capacity", requestedMass = 1400f, offeredCapacity = 1600f });
+        Hediff(orphanOffer).Severity = 1400f;
+        typeof(GrowthAPI).GetMethod("CleanupPawnProviders", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { orphanOffer });
+        Check(GrowthAPI.GetProviderContributions(orphanOffer).Count == 0 &&
+            GrowthAPI.GetMaxMass(orphanOffer) == 1000f && GrowthAPI.GetMass(orphanOffer) == 500f,
+            "orphan cleanup removes request and capacity offer together");
     }
 }

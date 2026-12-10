@@ -155,7 +155,7 @@ class Program
             (bool)matches.Invoke(c, new object[] { p, s, kg, kg / p.Limit });
         var crossed = typeof(ConditionGrowthState).GetMethod("CrossedContinuousBoundary", BindingFlags.NonPublic | BindingFlags.Static);
         bool Cross(float before, float after) => (bool)crossed.Invoke(null,
-            new object[] { bulk, broad, broad, before, after });
+            new object[] { bulk, broad, broad, before, after, bulk.Limit, bulk.Limit });
         var stageCondition = Parse("<profile>GM_Bulk</profile><minStage>GM_Broad</minStage>");
         Check(!Match(stageCondition, bulk, normal, 349f), "graphic absent before Broad");
         Check(Match(stageCondition, bulk, broad, 350f), "graphic appears on entering Broad");

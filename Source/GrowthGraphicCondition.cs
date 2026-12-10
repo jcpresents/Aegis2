@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Xml;
 using AlienRace.ExtendedGraphics;
+using UnityEngine;
 using Verse;
 
 namespace GrowthMass
@@ -69,7 +70,7 @@ namespace GrowthMass
             var currentProfile = GrowthAPI.GetProfile(pawn);
             float mass = GrowthAPI.GetRealizedMass(pawn);
             return Matches(currentProfile, GrowthAPI.GetStage(pawn), mass,
-                mass / GrowthAPI.GetMaxMass(pawn));
+                GrowthAPI.GetRealizedNormalized(pawn));
         }
 
         internal bool Matches(GrowthProfileDef currentProfile, GrowthStageDef currentStage, float mass, float progress)
@@ -137,16 +138,15 @@ namespace GrowthMass
         }
 
         internal static bool CrossedContinuousBoundary(GrowthProfileDef profile, GrowthStageDef oldStage,
-            GrowthStageDef newStage, float oldMass, float newMass)
+            GrowthStageDef newStage, float oldMass, float newMass, float oldLimit, float newLimit)
         {
-            if (profile == null || oldMass < 0f || oldMass == newMass || registered.Count == 0) return false;
-            float limit = profile.Limit;
+            if (profile == null || oldMass < 0f || (oldMass == newMass && oldLimit == newLimit) || registered.Count == 0) return false;
             foreach (var condition in registered)
             {
                 if (!condition.minKg.HasValue && !condition.maxKg.HasValue &&
                     !condition.minProgress.HasValue && !condition.maxProgress.HasValue) continue;
-                if (condition.Matches(profile, oldStage, oldMass, oldMass / limit) !=
-                    condition.Matches(profile, newStage, newMass, newMass / limit)) return true;
+                if (condition.Matches(profile, oldStage, oldMass, Mathf.Clamp01(oldMass / oldLimit)) !=
+                    condition.Matches(profile, newStage, newMass, Mathf.Clamp01(newMass / newLimit))) return true;
             }
             return false;
         }

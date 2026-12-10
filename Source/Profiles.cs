@@ -19,6 +19,9 @@ namespace GrowthMass
         public float growthSeconds = 20f, regressionSeconds = 20f;
         public string inspectorLabel = "Growth inspector", inspectorDescription = "Inspect target and realized growth.";
         public string inspectorFormat = "Profile: {0} | Stage: {1} | Target: {2:0.0} kg | Realized: {3:0.0} kg | Limit: {4:0.0} kg | Body: {5:0.00} x {6:0.00} | Head: {7:0.00} | Added physical mass: {8:0.0} kg | Body size factor: {9:0.00}";
+        public string limitInspectorFormat = "Policy: {0} | Base limit: {1:0.0} kg | Effective limit: {2:0.0} kg | Normalized: {3:P1} | Independent: requested {4:0.0} kg, accepted {5:0.0} kg";
+        public string providerInspectorFormat = "Provider {0}: requested {1:0.0} kg, accepted {2:0.0} kg, offered capacity {3}";
+        public string noCapacityLabel = "none";
         public string noneLabel = "None", instantResetLabel = "Reset immediately";
         public bool addGrowthToMassStat = true;
         public bool respectHarBodyTypes = true, adultBodyChangesOnly = true;
@@ -34,9 +37,11 @@ namespace GrowthMass
         }
         public static GrowthSettingsDef Current => DefDatabase<GrowthSettingsDef>.GetNamed("GM_Settings");
     }
+    public enum GrowthLimitPolicy { ProfileOnly, AllowProviderExpansion }
     public sealed class GrowthProfileDef : Def
     {
         public float maxMass; // zero inherits global
+        public GrowthLimitPolicy limitPolicy = GrowthLimitPolicy.ProfileOnly;
         public float growthSeconds = -1f, regressionSeconds = -1f;
         public SimpleCurve physicalMassCurve, headOffsetXCurve, headOffsetYCurve;
         public SimpleCurve bodyScaleCurve, bodyWidthCurve, bodyHeightCurve, headScaleCurve, bodySizeCurve;
@@ -65,6 +70,7 @@ namespace GrowthMass
         {
             foreach (var error in base.ConfigErrors()) yield return error;
             if (float.IsNaN(maxMass) || float.IsInfinity(maxMass) || maxMass < 0) yield return "maxMass must be finite and nonnegative.";
+            if (!Enum.IsDefined(typeof(GrowthLimitPolicy), limitPolicy)) yield return "Unknown growth limit policy.";
             if (stages.Any(x => x.stage == null || x.threshold < 0 || x.threshold > 1 || x.ExitThreshold < 0 || x.ExitThreshold > x.threshold || float.IsNaN(x.threshold) || float.IsNaN(x.ExitThreshold))) yield return "Invalid stage or threshold.";
             if (stages.GroupBy(x => x.threshold).Any(g => g.Count() > 1) || stages.GroupBy(x => x.stage).Any(g => g.Count() > 1)) yield return "Checkpoints must have unique thresholds and stages.";
         }

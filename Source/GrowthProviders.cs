@@ -13,10 +13,13 @@ namespace GrowthMass
     {
         public string id;
         public float requestedMass;
+        // Zero means no offer, including saves written before capacity offers existed.
+        public float offeredCapacity;
         public void ExposeData()
         {
             Scribe_Values.Look(ref id, "id");
             Scribe_Values.Look(ref requestedMass, "requestedMass", 0f);
+            Scribe_Values.Look(ref offeredCapacity, "offeredCapacity", 0f);
         }
     }
 
@@ -25,8 +28,9 @@ namespace GrowthMass
         public string ProviderId { get; }
         public float RequestedMass { get; }
         public float AcceptedMass { get; }
-        internal GrowthProviderContribution(string id, float requested, float accepted)
-        { ProviderId = id; RequestedMass = requested; AcceptedMass = accepted; }
+        public float? OfferedCapacity { get; }
+        internal GrowthProviderContribution(string id, float requested, float accepted, float offer)
+        { ProviderId = id; RequestedMass = requested; AcceptedMass = accepted; OfferedCapacity = offer > 0f ? offer : (float?)null; }
     }
 
     public static partial class GrowthAPI
@@ -67,6 +71,29 @@ namespace GrowthMass
             h.SetProvider(providerId, kilograms);
             return ApplyTarget(pawn, h, old);
         }
+        // Atomically replace a provider's request and capacity offer. Null withdraws its offer.
+        public static float SetProviderGrowth(Pawn pawn, string providerId, float kilograms, float? offeredCapacity)
+        {
+            CheckId(providerId);
+            if (float.IsNaN(kilograms) || float.IsInfinity(kilograms) || kilograms < 0f)
+                throw new ArgumentOutOfRangeException(nameof(kilograms), "Provider mass must be finite and nonnegative.");
+            if (offeredCapacity.HasValue && (float.IsNaN(offeredCapacity.Value) || float.IsInfinity(offeredCapacity.Value) || offeredCapacity.Value <= 0f))
+                throw new ArgumentOutOfRangeException(nameof(offeredCapacity), "An offered capacity must be finite and positive.");
+            if (!registeredProviders.Contains(providerId)) throw new InvalidOperationException("Register the growth provider before updating a pawn.");
+            var h = Ensure(pawn);
+            float old = GetMass(pawn), oldLimit = GetMaxMass(pawn);
+            h.SetProvider(providerId, kilograms, offeredCapacity, true);
+            return ApplyTarget(pawn, h, old, oldLimit);
+        }
+        public static float WithdrawProviderCapacity(Pawn pawn, string providerId)
+        {
+            CheckId(providerId);
+            var h = Condition(pawn);
+            if (h == null) return 0f;
+            var record = h.ProviderMasses.FirstOrDefault(x => x.id == providerId);
+            if (record == null || record.offeredCapacity == 0f) return GetMass(pawn);
+            return SetProviderGrowth(pawn, providerId, record.requestedMass, null);
+        }
         // Returns the requested amount, including any portion above the current limit.
         public static float GetProviderMass(Pawn pawn, string providerId)
         {
@@ -80,17 +107,25 @@ namespace GrowthMass
             var h = Condition(pawn);
             if (h == null) return 0f;
             float old = GetMass(pawn);
+            float oldLimit = GetMaxMass(pawn);
             if (!h.RemoveProvider(providerId)) return old;
-            return ApplyTarget(pawn, h, old);
+            return ApplyTarget(pawn, h, old, oldLimit);
         }
         public static float GetIndependentMass(Pawn pawn) => Condition(pawn)?.IndependentMass ?? 0f;
+        public static float GetAcceptedIndependentMass(Pawn pawn) => Mathf.Min(GetIndependentMass(pawn), GetBaseMaxMass(pawn));
+        public static float? GetProviderOfferedCapacity(Pawn pawn, string providerId)
+        {
+            CheckId(providerId);
+            float capacity = Condition(pawn)?.ProviderMasses.FirstOrDefault(x => x.id == providerId)?.offeredCapacity ?? 0f;
+            return capacity > 0f ? capacity : (float?)null;
+        }
         public static IReadOnlyList<GrowthProviderContribution> GetProviderContributions(Pawn pawn)
         {
             var h = Condition(pawn);
             if (h == null) return Array.AsReadOnly(Array.Empty<GrowthProviderContribution>());
             float limit = GetMaxMass(pawn);
             return Array.AsReadOnly(h.ProviderMasses.OrderBy(x => x.id, StringComparer.Ordinal)
-                .Select(x => new GrowthProviderContribution(x.id, x.requestedMass, Mathf.Min(x.requestedMass, limit)))
+                .Select(x => new GrowthProviderContribution(x.id, x.requestedMass, Mathf.Min(x.requestedMass, limit), x.offeredCapacity))
                 .ToArray());
         }
         internal static void CleanupPawnProviders(Pawn pawn)
@@ -98,7 +133,8 @@ namespace GrowthMass
             var h = Condition(pawn);
             if (h == null) return;
             float old = GetMass(pawn);
-            if (h.RemoveUnregisteredProviders(id => registeredProviders.Contains(id))) ApplyTarget(pawn, h, old);
+            float oldLimit = GetMaxMass(pawn);
+            if (h.RemoveUnregisteredProviders(id => registeredProviders.Contains(id))) ApplyTarget(pawn, h, old, oldLimit);
         }
         internal static void CleanupUnregisteredProviders()
         {

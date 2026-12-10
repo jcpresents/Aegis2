@@ -28,6 +28,9 @@
     <inspectorLabel>Growth inspector</inspectorLabel>
     <inspectorDescription>Inspect current and target transformation values.</inspectorDescription>
     <inspectorFormat>Profile: {0} | Stage: {1} | Target: {2:0.0} kg | Realized: {3:0.0} kg | Limit: {4:0.0} kg | Body: {5:0.00} x {6:0.00} | Head: {7:0.00} | Added physical mass: {8:0.0} kg | Body size factor: {9:0.00}</inspectorFormat>
+    <limitInspectorFormat>Policy: {0} | Base limit: {1:0.0} kg | Effective limit: {2:0.0} kg | Normalized: {3:P1} | Independent: requested {4:0.0} kg, accepted {5:0.0} kg</limitInspectorFormat>
+    <providerInspectorFormat>Provider {0}: requested {1:0.0} kg, accepted {2:0.0} kg, offered capacity {3}</providerInspectorFormat>
+    <noCapacityLabel>none</noCapacityLabel>
     <noneLabel>None</noneLabel>
     <instantResetLabel>Reset immediately</instantResetLabel>
   </GrowthMass.GrowthSettingsDef>
