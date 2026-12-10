@@ -1,6 +1,6 @@
 # Growth Mass v0.4 — HAR compatibility (source release)
 
-**Build required.** This archive intentionally contains no compiled DLL. The delivery environment lacks the .NET 10 SDK and RimWorld 1.7's UnityStubs.dll and Waylith.dll. Source and XML changes are present; the new C# has not been compiled or game-tested. Do not copy the v0.3 DLL into this release: it cannot deserialize the new race rule Defs.
+**Build required.** Build this source against RimWorld 1.7, Harmony and HAR with the system .NET 10 SDK. Do not copy the v0.3 DLL into this release: it cannot deserialize the new race rule Defs.
 
 ## Installation (Windows, RimWorld 1.7)
 
@@ -21,10 +21,10 @@
 ## Compatibility behavior
 
 - All existing profiles and currency mechanics remain intact. Race defaults apply only if no explicit profile is assigned to the hediff. Anthromorphs default to Titan; other races inherit the global default unless a race rule specifies otherwise.
-- `respectHarBodyTypes` (true) checks the HAR 1.7 allowed body type list through reflection. The build now references HAR as a required assembly, but this compatibility implementation is unchanged. If the list is unavailable or unreadable, Growth conservatively preserves/restores the original body and logs once per race. A valid list is not proof that all body/apparel/addon textures exist for arbitrary third-party mods.
+- `respectHarBodyTypes` (true) checks the live `ThingDef_AlienRace.alienRace.generalSettings.alienPartGenerator.bodyTypes` list, including HAR's extension of vanilla humans and newly registered types. If that list is missing or empty, Growth conservatively preserves/restores the original body and logs once per race. A valid list is not proof that all body/apparel/addon textures exist for arbitrary third-party mods. Setting this false permits unsupported shapes on HAR races unless an explicit `allowedBodyTypes` rule restricts them; juvenile protection remains controlled separately by `adultBodyChangesOnly`.
 - `adultBodyChangesOnly` (true) prevents discrete body swaps for juvenile pawns; currency, physical growth and rendering scale still apply. Set false only if you supply suitable juvenile assets and intentionally want that behavior.
 - An unavailable body swap restores the baseline shape while the selected profile's original mass, scale and stage effects continue. Bulk is still a subtle enlargement curve, not automatically converted to Titan. A custom race-specific stage may increase the scale factor if desired.
-- Anthromorph rules are active only when `AveryTheKitty.XenohumansAnthromorphs` is installed. The six standard races retain their baseline at Broad/Hulk; Bovinemorphs use Fat for both stages; Dragomorphs/Gnollmorphs retain baseline at Broad and use native Hulk at Hulk. Titan never changes body shape. The allowlists match the supplied port's adult textures.
+- Anthromorph rules are active only when `AveryTheKitty.XenohumansAnthromorphs` is installed. The six standard races retain their baseline at Broad/Hulk; Bovinemorphs use Fat for both stages; Dragomorphs/Gnollmorphs retain baseline at Broad and use native Hulk at Hulk. Titan never changes body shape. HAR's race definitions supply the supported body types; these rules contain no duplicate adult lists.
 - The existing root scaling hook is retained. The optional `inheritBodyScaleForHead` race setting bypasses independent head scale and offset so the head inherits root scale. It is false by default, preserving current appearance. The inspector shows the requested head scale and head mode (an inherited anisotropic scale has no single scalar). Individual HAR addon scaling or rendering has not been verified and is not separately patched.
 - Existing public API methods, profile/stage IDs, hediff ID, Harmony ID, serialized fields and assembly name are unchanged. New API methods: `GrowthAPI.GetRaceRule(pawn)` and `GrowthAPI.ResolveBodyType(pawn, profile, stage)`; the latter returns null for preserve/restore baseline. Call body resolution on the game thread. Save migration and binary consumer interoperability remain untested in game.
 
@@ -68,19 +68,19 @@ Static tests executed in delivery environment:
 
 - Original XML validation, hysteresis reference cases and timing arithmetic: passed.
 - Nine races uniquely covered, 27 stage outcomes via reference model: passed.
-- Adult allowlists and 81 directional native body sprites cross-checked against `Xenohumans-Anthromorphs-1.7-v0.1.zip`: passed.
+- Installed Anthromorph race definitions and 81 directional native body sprites checked directly: passed.
 
-Run `python Tests/check_defs.py` and `python Tests/check_race_rules.py [path-to-port-zip]` to repeat. `Tests/Program.cs` also contains compiled-code tests for substitution, profile/sex overrides and allowlists; run after successful build:
+Run `python Tests/check_defs.py` and `python Tests/check_race_rules.py [path-to-port-folder-or-zip]` to repeat. The race check uses the installed port by default. `Tests/Program.cs` contains compiled-code checks for HAR discovery, substitutions, restrictions and restoration; run after successful build:
 
 ```powershell
 dotnet run --project .\Tests\SmokeTests.csproj -- 'PATH TO RIMWORLD GAME DLL FOLDER'
 ```
 
-Use `-p:GameDir=...` before `--` if the game DLL directory differs from the default layout. These C# tests have not been executed in the delivery environment.
+Use `-p:GameDir=... -p:HarDll=... -p:HarmonyDll=...` before `--` if the assemblies differ from the default layout, and pass the game directory, HAR DLL and Harmony DLL after `--` for runtime resolution.
 
 In-game checks:
 
-1. With just Harmony and Growth Mass, check a vanilla adult in Titan, Bulk and Hybrid at zero, each checkpoint and full growth. Reset and switch profiles. Confirm the original body returns; check the Growth inspector and log. Confirm a child cannot switch to adult Fat/Hulk with the default setting.
+1. With Harmony, HAR and Growth Mass, check a vanilla adult in Titan, Bulk and Hybrid at zero, each checkpoint and full growth. Reset and switch profiles. Confirm the original body returns; check the Growth inspector and log. Confirm a child cannot switch to adult Fat/Hulk with the default setting.
 2. With HAR and the unofficial Anthromorphs port, repeat for a Felinemorph, Bovinemorph and Dragomorph/Gnollmorph. Titan should preserve shape; Bulk Broad/Hulk should give baseline/baseline, Fat/Fat and baseline/Hulk respectively. Hybrid has the same shape mapping but different scale curves/thresholds. Use immediate reset or allow realized mass to reach the threshold. Inspect all directions, tails, horns, ears, headgear, apparel, portraits, zoomed-out views and bed rendering.
 3. Save mid-growth, reload, regress to zero, remove the hediff and switch profiles. Check Trep Chaos integration only after Growth Mass and HAR pass standalone. If head/addon alignment is wrong, test `inheritBodyScaleForHead=true` on the affected race rule and report screenshots/logs; that setting changes head behavior and is not a guarantee of attachment compatibility.
 4. With HAR installed and another HAR race mod present, test an unsupported body type and ensure it preserves the original form. Check for new red errors before using a permanent save.

@@ -1,14 +1,13 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using AlienRace;
 using RimWorld;
 using Verse;
 
 namespace GrowthMass
 {
-    // Optional race rules are independent of HAR's assembly and may also target vanilla races.
+    // Optional race rules may also target vanilla races; HAR supplies supported body types.
     public sealed class GrowthRaceRuleDef : Def
     {
         public List<ThingDef> races = new List<ThingDef>();
@@ -62,8 +61,7 @@ namespace GrowthMass
     internal static class GrowthRaceRules
     {
         private static readonly Lazy<Dictionary<ThingDef, GrowthRaceRuleDef>> Rules = new Lazy<Dictionary<ThingDef, GrowthRaceRuleDef>>(BuildRules);
-        // Only read by body resolution on the game thread; cached per race, not per pawn.
-        private static readonly Dictionary<ThingDef, HashSet<BodyTypeDef>> HarBodyTypes = new Dictionary<ThingDef, HashSet<BodyTypeDef>>();
+        private static readonly HashSet<ThingDef> WarnedMissingHarBodies = new HashSet<ThingDef>();
         private static Dictionary<ThingDef, GrowthRaceRuleDef> BuildRules()
         {
             var rules = new Dictionary<ThingDef, GrowthRaceRuleDef>();
@@ -77,58 +75,33 @@ namespace GrowthMass
         internal static GrowthRaceRuleDef Get(Pawn pawn) => pawn?.def != null && Rules.Value.TryGetValue(pawn.def, out var rule) ? rule : null;
         internal static GrowthProfileDef DefaultProfile(Pawn pawn) => Get(pawn)?.defaultProfile ?? GrowthSettingsDef.Current.defaultProfile;
         internal static GrowthRaceStageRule Stage(Pawn pawn) => Get(pawn)?.FindStageOverride(GrowthAPI.GetProfile(pawn), GrowthAPI.GetStage(pawn));
-        internal static bool IsHarRace(ThingDef race)
+        internal static bool IsHarRace(ThingDef race) => race is ThingDef_AlienRace;
+        // Read the live HAR list; other mods may register body types after definitions load.
+        internal static List<BodyTypeDef> GetHarBodyTypes(ThingDef race) =>
+            (race as ThingDef_AlienRace)?.alienRace?.generalSettings?.alienPartGenerator?.bodyTypes;
+        internal static bool AllowsBodyType(ThingDef race, GrowthRaceRuleDef rule, BodyTypeDef body, bool respectHarBodyTypes)
         {
-            for (var t = race?.GetType(); t != null; t = t.BaseType)
-                if (t.FullName == "AlienRace.ThingDef_AlienRace") return true;
-            return false;
-        }
-        private static object Member(object instance, string name)
-        {
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-            for (var t = instance?.GetType(); t != null; t = t.BaseType)
+            if (body == null || (rule != null && !rule.AllowsConfiguredBody(body))) return false;
+            if (!respectHarBodyTypes || !IsHarRace(race)) return true;
+            var supported = GetHarBodyTypes(race);
+            if (supported == null || supported.Count == 0)
             {
-                var field = t.GetField(name, flags);
-                if (field != null) return field.GetValue(instance);
-                var property = t.GetProperty(name, flags);
-                if (property != null) return property.GetValue(instance, null);
+                if (WarnedMissingHarBodies.Add(race))
+                    Log.Warning("[Growth Mass] No HAR body types for " + race.defName + "; keeping original body shape unless HAR protection is disabled.");
+                return false;
             }
-            return null;
-        }
-        private static HashSet<BodyTypeDef> GetHarBodyTypes(ThingDef race)
-        {
-            if (HarBodyTypes.TryGetValue(race, out var result)) return result;
-            try
-            {
-                // HAR 1.7: ThingDef_AlienRace.alienRace.generalSettings.alienPartGenerator.bodyTypes
-                var generator = Member(Member(Member(race, "alienRace"), "generalSettings"), "alienPartGenerator");
-                if (Member(generator, "bodyTypes") is IEnumerable entries)
-                    result = new HashSet<BodyTypeDef>(entries.Cast<object>().OfType<BodyTypeDef>());
-                if (result == null || result.Count == 0)
-                    Log.Warning("[Growth Mass] No readable HAR body types for " + race.defName + "; keeping original body shape unless HAR protection is explicitly disabled.");
-            }
-            catch (Exception e)
-            {
-                Log.Warning("[Growth Mass] Could not read HAR body types for " + race.defName + "; keeping original body shape. " + e.Message);
-                result = null;
-            }
-            HarBodyTypes[race] = result;
-            return result;
+            return supported.Contains(body);
         }
         internal static BodyTypeDef Resolve(Pawn pawn, GrowthProfileDef profile, GrowthStageDef stage)
         {
             if (pawn?.story == null || stage == null) return null;
             var settings = GrowthSettingsDef.Current;
-            if (settings.adultBodyChangesOnly && pawn.DevelopmentalStage != DevelopmentalStage.Adult) return null;
+            if (!AllowsDevelopment(pawn.DevelopmentalStage, settings.adultBodyChangesOnly)) return null;
             var rule = Get(pawn);
             var body = rule == null ? stage.ResolveBody(pawn) : rule.ResolveBody(profile, stage, pawn.gender);
-            if (body == null || (rule != null && !rule.AllowsConfiguredBody(body))) return null;
-            if (settings.respectHarBodyTypes && IsHarRace(pawn.def))
-            {
-                var allowed = GetHarBodyTypes(pawn.def);
-                if (allowed == null || !allowed.Contains(body)) return null;
-            }
-            return body;
+            return AllowsBodyType(pawn.def, rule, body, settings.respectHarBodyTypes) ? body : null;
         }
+        internal static bool AllowsDevelopment(DevelopmentalStage stage, bool adultBodyChangesOnly) =>
+            !adultBodyChangesOnly || stage == DevelopmentalStage.Adult;
     }
 }

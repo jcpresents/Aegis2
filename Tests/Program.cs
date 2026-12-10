@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using GrowthMass;
+using AlienRace;
 using RimWorld;
 using Verse;
 
@@ -13,7 +15,11 @@ class Program
     static int Main(string[] args)
     {
         string game = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
+        string har = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(game, "../../workshop/content/294100/839005762/1.7/Assemblies/AlienRace.dll"));
+        string harmony = Path.GetFullPath(args.Length > 2 ? args[2] : Path.Combine(game, "../../workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll"));
         AssemblyLoadContext.Default.Resolving += (ctx, name) => {
+            if (name.Name == "AlienRace") return ctx.LoadFromAssemblyPath(har);
+            if (name.Name == "0Harmony") return ctx.LoadFromAssemblyPath(harmony);
             string file = Path.Combine(game, name.Name + ".dll");
             return File.Exists(file) ? ctx.LoadFromAssemblyPath(file) : null;
         };
@@ -69,6 +75,47 @@ class Program
         rule.bodyTypeSubstitutions.Add(new GrowthBodySubstitution { from = fatBody });
         Check(rule.ResolveBody(profile, broad, Gender.Male) == null, "substitution without target preserves baseline");
         Check(rule.ResolveBody(profile, hulk, Gender.Male) == fatBody, "substitutions are not chained");
+        var rulesType = typeof(GrowthAPI).Assembly.GetType("GrowthMass.GrowthRaceRules");
+        var staticFlags = BindingFlags.NonPublic | BindingFlags.Static;
+        bool Allows(ThingDef race, GrowthRaceRuleDef restriction, BodyTypeDef body, bool protection) =>
+            (bool)rulesType.GetMethod("AllowsBodyType", staticFlags).Invoke(null, new object[] { race, restriction, body, protection });
+        bool Development(DevelopmentalStage age, bool adultOnly) =>
+            (bool)rulesType.GetMethod("AllowsDevelopment", staticFlags).Invoke(null, new object[] { age, adultOnly });
+        var custom = new BodyTypeDef { defName = "RegisteredCustomBody" };
+        var alien = new ThingDef_AlienRace {
+            defName = "TestAlien",
+            alienRace = new ThingDef_AlienRace.AlienSettings {
+                generalSettings = new GeneralSettings {
+                    alienPartGenerator = new AlienPartGenerator { bodyTypes = new List<BodyTypeDef> { fatBody } }
+                }
+            }
+        };
+        Check((bool)rulesType.GetMethod("IsHarRace", staticFlags).Invoke(null, new object[] { alien }), "native HAR race detection");
+        Check(Allows(alien, null, fatBody, true), "native HAR body-type discovery");
+        var human = new ThingDef_AlienRace { defName = "Human", alienRace = alien.alienRace };
+        Check(Allows(human, null, fatBody, true), "HAR-extended vanilla human uses native body list");
+        alien.alienRace.generalSettings.alienPartGenerator.bodyTypes.Add(custom);
+        Check(Allows(alien, null, custom, true), "newly registered custom body type is observed");
+        Check(!Allows(alien, null, hulkBody, true), "unsupported HAR body type preserves baseline");
+        var restricted = new GrowthRaceRuleDef(); restricted.allowedBodyTypes.Add(fatBody);
+        Check(!Allows(alien, restricted, custom, true) && Allows(alien, restricted, fatBody, true), "explicit restrictions intersect HAR body types");
+        Check(!Allows(alien, restricted, hulkBody, false) && Allows(alien, null, hulkBody, false), "disabled HAR protection retains explicit restrictions");
+        alien.alienRace.generalSettings.alienPartGenerator.bodyTypes.Clear();
+        Check(!Allows(alien, null, fatBody, true), "empty HAR body list preserves baseline");
+        alien.alienRace.generalSettings.alienPartGenerator = null;
+        Check(!Allows(alien, null, fatBody, true), "missing HAR body list preserves baseline");
+        Check(Allows(new ThingDef(), null, custom, true), "non-HAR race keeps configured behavior");
+        Check(!Development(DevelopmentalStage.Child, true) && !Development(DevelopmentalStage.Baby, true)
+            && Development(DevelopmentalStage.Adult, true) && Development(DevelopmentalStage.Child, false), "juvenile body-change protection");
+        var pawn = new Pawn(); pawn.story = new Pawn_StoryTracker(pawn); pawn.story.bodyType = fatBody;
+        var condition = new Hediff_GrowthMass { pawn = pawn };
+        typeof(Hediff_GrowthMass).GetField("originalBody", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(condition, fatBody);
+        typeof(Hediff_GrowthMass).GetField("appliedBody", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(condition, hulkBody);
+        pawn.story.bodyType = hulkBody;
+        typeof(Hediff_GrowthMass).GetMethod("RestoreBody", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(condition, null);
+        Check(pawn.story.bodyType == fatBody, "original body restored after rejected swap");
+        Check(typeof(Hediff_GrowthMass).GetField("appliedBody", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(condition) == null,
+            "restoration clears applied body state");
         var gizmos = typeof(GrowthAPI).Assembly.GetType("GrowthMass.Patches").GetMethod("Gizmos");
         Check(gizmos.GetParameters()[0].ParameterType == gizmos.ReturnType, "Harmony pass-through postfix result must be first parameter");
         var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
