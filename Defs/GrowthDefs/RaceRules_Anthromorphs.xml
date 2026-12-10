@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Applies only with the Anthromorphs port. The allowlists contain its actual adult sprites.
+       If you generate new body sprites, register them with HAR AND update these rules.
+       No dependency on Anthromorphs or HAR is introduced. -->
+  <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
+    <defName>GM_Anthromorph_Standard</defName>
+    <races>
+      <li>ATK_Avianmorph</li>
+      <li>ATK_Caninemorph</li>
+      <li>ATK_Cervinemorph</li>
+      <li>ATK_Felinemorph</li>
+      <li>ATK_Lagomorph</li>
+      <li>ATK_Vulpinemorph</li>
+    </races>
+    <defaultProfile>GM_Titan</defaultProfile>
+    <allowedBodyTypes><li>Male</li><li>Female</li><li>Thin</li></allowedBodyTypes>
+    <!-- Unsupported Fat/Hulk requests restore baseline; the selected profile's scale curve stays active. -->
+    <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
+  </GrowthMass.GrowthRaceRuleDef>
+  <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
+    <defName>GM_Anthromorph_Bovine</defName>
+    <races><li>ATK_Bovinemorph</li></races>
+    <defaultProfile>GM_Titan</defaultProfile>
+    <allowedBodyTypes><li>Male</li><li>Female</li><li>Fat</li></allowedBodyTypes>
+    <!-- Use the native broad form at both Broad and Hulk checkpoints. -->
+    <bodyTypeSubstitutions><li><from>Hulk</from><to>Fat</to></li></bodyTypeSubstitutions>
+    <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
+  </GrowthMass.GrowthRaceRuleDef>
+  <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
+    <defName>GM_Anthromorph_Muscular</defName>
+    <races><li>ATK_Dragomorph</li><li>ATK_Gnollmorph</li></races>
+    <defaultProfile>GM_Titan</defaultProfile>
+    <allowedBodyTypes><li>Male</li><li>Female</li><li>Hulk</li></allowedBodyTypes>
+    <!-- No native Fat form; retain original until the Hulk checkpoint. -->
+    <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
+  </GrowthMass.GrowthRaceRuleDef>
+</Defs>

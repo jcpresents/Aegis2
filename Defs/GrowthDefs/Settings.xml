@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Defs>
+  <GrowthMass.GrowthSettingsDef>
+    <defName>GM_Settings</defName>
+    <maxMass>1000</maxMass>
+    <defaultProfile>GM_Titan</defaultProfile>
+    <massFormat>{0:0.0} kg</massFormat>
+    <devStep>100</devStep>
+    <refreshInterval>6</refreshInterval>
+    <addGrowthToMassStat>true</addGrowthToMassStat>
+    <!-- Prevent unsupported body swaps, but leave mass, stats and scaling active. -->
+    <respectHarBodyTypes>true</respectHarBodyTypes>
+    <adultBodyChangesOnly>true</adultBodyChangesOnly>
+    <raceInspectorFormat>Race: {0} | Race rule: {1} | Current body: {2} | Stage body: {3} | Resolved body: {4} | Head mode: {5}</raceInspectorFormat>
+    <preserveBodyLabel>Keep original body</preserveBodyLabel>
+    <headIndependentLabel>Independent</headIndependentLabel>
+    <headInheritLabel>Inherit body</headInheritLabel>
+    <addLabel>Growth +{0} kg</addLabel>
+    <removeLabel>Growth -{0} kg</removeLabel>
+    <resetLabel>Growth reset</resetLabel>
+    <profileLabel>Growth profile: {0}</profileLabel>
+    <addDescription>Increase growth mass.</addDescription>
+    <removeDescription>Decrease growth mass.</removeDescription>
+    <resetDescription>Restore baseline mass.</resetDescription>
+    <profileDescription>Choose a growth profile.</profileDescription>
+    <growthSeconds>20</growthSeconds>
+    <regressionSeconds>30</regressionSeconds>
+    <inspectorLabel>Growth inspector</inspectorLabel>
+    <inspectorDescription>Inspect current and target transformation values.</inspectorDescription>
+    <inspectorFormat>Profile: {0} | Stage: {1} | Target: {2:0.0} kg | Realized: {3:0.0} kg | Limit: {4:0.0} kg | Body: {5:0.00} x {6:0.00} | Head: {7:0.00} | Added physical mass: {8:0.0} kg | Body size factor: {9:0.00}</inspectorFormat>
+    <noneLabel>None</noneLabel>
+    <instantResetLabel>Reset immediately</instantResetLabel>
+  </GrowthMass.GrowthSettingsDef>
+</Defs>

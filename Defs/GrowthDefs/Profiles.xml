@@ -1,0 +1,211 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Defs>
+  <GrowthMass.GrowthProfileDef>
+    <defName>GM_Titan</defName>
+    <label>Titan</label>
+    <description>Continuous enlargement with the original body shape. Movement speed gradually falls to 75% at full growth.</description>
+    <maxMass>0</maxMass>
+    <bodyScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(0.5, 2)</li>
+        <li>(1, 3)</li>
+      </points>
+    </bodyScaleCurve>
+    <bodyWidthCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyWidthCurve>
+    <bodyHeightCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyHeightCurve>
+    <headScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 3)</li>
+      </points>
+    </headScaleCurve>
+    <bodySizeCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 4)</li>
+      </points>
+    </bodySizeCurve>
+    <stages>
+      <li>
+        <threshold>0</threshold>
+        <stage>GM_Normal</stage>
+        <exitThreshold>0</exitThreshold>
+      </li>
+    </stages>
+    <stats>
+      <li>
+        <stat>MoveSpeed</stat>
+        <factor>
+          <points>
+            <li>(0, 1)</li>
+            <li>(1, 0.75)</li>
+          </points>
+        </factor>
+      </li>
+    </stats>
+    <growthSeconds>-1</growthSeconds>
+    <regressionSeconds>-1</regressionSeconds>
+    <physicalMassCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </physicalMassCurve>
+  </GrowthMass.GrowthProfileDef>
+  <GrowthMass.GrowthProfileDef>
+    <defName>GM_Bulk</defName>
+    <label>Bulk</label>
+    <description>Shape changes with little overall enlargement.</description>
+    <maxMass>0</maxMass>
+    <bodyScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1.1)</li>
+      </points>
+    </bodyScaleCurve>
+    <bodyWidthCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyWidthCurve>
+    <bodyHeightCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyHeightCurve>
+    <headScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </headScaleCurve>
+    <bodySizeCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 2)</li>
+      </points>
+    </bodySizeCurve>
+    <stages>
+      <li>
+        <threshold>0</threshold>
+        <stage>GM_Normal</stage>
+        <exitThreshold>0</exitThreshold>
+      </li>
+      <li>
+        <threshold>0.35</threshold>
+        <stage>GM_Broad</stage>
+        <exitThreshold>0.3</exitThreshold>
+      </li>
+      <li>
+        <threshold>0.7</threshold>
+        <stage>GM_Hulk</stage>
+        <exitThreshold>0.65</exitThreshold>
+      </li>
+    </stages>
+    <stats>
+      <li>
+        <stat>MoveSpeed</stat>
+        <factor>
+          <points>
+            <li>(0, 1)</li>
+            <li>(1, 1)</li>
+          </points>
+        </factor>
+      </li>
+    </stats>
+    <growthSeconds>-1</growthSeconds>
+    <regressionSeconds>-1</regressionSeconds>
+    <physicalMassCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </physicalMassCurve>
+  </GrowthMass.GrowthProfileDef>
+  <GrowthMass.GrowthProfileDef>
+    <defName>GM_Hybrid</defName>
+    <label>Hybrid</label>
+    <description>Continuous enlargement with staged body changes.</description>
+    <maxMass>0</maxMass>
+    <bodyScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(0.5, 1.4)</li>
+        <li>(1, 2.3)</li>
+      </points>
+    </bodyScaleCurve>
+    <bodyWidthCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyWidthCurve>
+    <bodyHeightCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </bodyHeightCurve>
+    <headScaleCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1.7)</li>
+      </points>
+    </headScaleCurve>
+    <bodySizeCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 3)</li>
+      </points>
+    </bodySizeCurve>
+    <stages>
+      <li>
+        <threshold>0</threshold>
+        <stage>GM_Normal</stage>
+        <exitThreshold>0</exitThreshold>
+      </li>
+      <li>
+        <threshold>0.3</threshold>
+        <stage>GM_Broad</stage>
+        <exitThreshold>0.25</exitThreshold>
+      </li>
+      <li>
+        <threshold>0.65</threshold>
+        <stage>GM_Hulk</stage>
+        <exitThreshold>0.6</exitThreshold>
+      </li>
+    </stages>
+    <stats>
+      <li>
+        <stat>MoveSpeed</stat>
+        <factor>
+          <points>
+            <li>(0, 1)</li>
+            <li>(1, 1)</li>
+          </points>
+        </factor>
+      </li>
+    </stats>
+    <growthSeconds>-1</growthSeconds>
+    <regressionSeconds>-1</regressionSeconds>
+    <physicalMassCurve>
+      <points>
+        <li>(0, 1)</li>
+        <li>(1, 1)</li>
+      </points>
+    </physicalMassCurve>
+  </GrowthMass.GrowthProfileDef>
+</Defs>

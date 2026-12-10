@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Defs>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_Normal</defName>
+    <label>Normal</label>
+    <description>Original body form.</description>
+    <physicalMassFactor>1</physicalMassFactor>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_Broad</defName>
+    <label>Broad</label>
+    <description>A broad and heavy form.</description>
+    <bodyType>Fat</bodyType>
+    <notification>
+      <enabled>true</enabled>
+      <label>Transformation</label>
+      <text>{PAWN} has entered the {STAGE} stage of {PROFILE} at {MASS} kg.</text>
+      <letterDef>PositiveEvent</letterDef>
+      <notifyOnGrowth>true</notifyOnGrowth>
+      <notifyOnRegression>false</notifyOnRegression>
+      <playerOnly>true</playerOnly>
+    </notification>
+    <physicalMassFactor>1</physicalMassFactor>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_Hulk</defName>
+    <label>Hulking</label>
+    <description>A muscular form.</description>
+    <bodyType>Hulk</bodyType>
+    <notification>
+      <enabled>true</enabled>
+      <label>Transformation</label>
+      <text>{PAWN} has entered the {STAGE} stage of {PROFILE} at {MASS} kg.</text>
+      <letterDef>PositiveEvent</letterDef>
+      <notifyOnGrowth>true</notifyOnGrowth>
+      <notifyOnRegression>false</notifyOnRegression>
+      <playerOnly>true</playerOnly>
+    </notification>
+    <physicalMassFactor>1</physicalMassFactor>
+  </GrowthMass.GrowthStageDef>
+</Defs>

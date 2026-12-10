@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <HediffDef>
+    <defName>GM_GrowthMass</defName>
+    <label>growth mass</label>
+    <description>Accumulated growth mass that drives a configurable transformation profile. Measured in kilograms above baseline.</description>
+    <hediffClass>GrowthMass.Hediff_GrowthMass</hediffClass>
+    <isBad>false</isBad>
+    <initialSeverity>0</initialSeverity>
+    <minSeverity>0</minSeverity>
+    <maxSeverity>1E+30</maxSeverity>
+    <tendable>false</tendable>
+  </HediffDef>
+</Defs>
