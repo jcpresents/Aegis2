@@ -13,9 +13,11 @@
     <Reference Include="UnityStubs"><HintPath>$(ManagedDir)/UnityStubs.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Waylith"><HintPath>$(ManagedDir)/Waylith.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(HarmonyDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="AlienRace"><HintPath>$(HarDll)</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <Target Name="CheckGameReferences" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll')" Text="Set ManagedDir to RimWorld's managed DLL directory." />
     <Error Condition="!Exists('$(HarmonyDll)')" Text="Set HarmonyDll to the installed Harmony 0Harmony.dll." />
+    <Error Condition="!Exists('$(HarDll)')" Text="Set HarDll to the installed HAR AlienRace.dll." />
   </Target>
 </Project>

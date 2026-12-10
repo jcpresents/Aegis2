@@ -4,15 +4,15 @@
 
 ## Local RimWorld 1.7 build (2026-12-04)
 
-This checkout now includes a compiled `Assemblies/GrowthMass.dll` targeting the installed RimWorld 1.7.5028 Waylith/.NET 10 runtime. It references `Assembly-CSharp.dll`, `UnityStubs.dll`, `Waylith.dll`, and Harmony's 1.7 assembly. This binary is not intended for Unity-based RimWorld 1.6. The older build instructions and uncompiled-delivery statements below describe the original preview.
+This checkout can be built for RimWorld 1.7 Waylith/.NET 10. Its source project references `Assembly-CSharp.dll`, `UnityStubs.dll`, `Waylith.dll`, Harmony's 1.7 assembly, and HAR's `AlienRace.dll`. HAR is required; Anthromorphs remains optional. The binary is not intended for Unity-based RimWorld 1.6. The older build instructions and uncompiled-delivery statements below describe the original preview.
 
 The developer-gizmo Harmony pass-through postfix was corrected so its enumerable result is the first parameter. The compiled-code smoke suite includes a regression check for that failure.
 
 From the RimWorld installation directory, rebuild and test with:
 
 ```powershell
-dotnet build Mods/GrowthMass/Source/GrowthMass.csproj -c Release -p:ManagedDir=C:\Games\Steam\steamapps\common\RimWorld -p:HarmonyDll=C:\Games\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll
-dotnet run --project Mods/GrowthMass/Tests/SmokeTests.csproj -- C:\Games\Steam\steamapps\common\RimWorld
+dotnet build Mods/GrowthMass/Source/GrowthMass.csproj -c Release -p:ManagedDir="PATH TO RIMWORLD" -p:HarmonyDll="PATH TO 0Harmony.dll" -p:HarDll="PATH TO AlienRace.dll"
+dotnet run --project Mods/GrowthMass/Tests/SmokeTests.csproj -- "PATH TO RIMWORLD"
 python Mods/GrowthMass/Tests/check_defs.py
 ```
 

@@ -4,7 +4,10 @@
   <author>Growth Mass Project</author>
   <packageId>growthmass.core</packageId>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <modDependencies><li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName><steamWorkshopUrl>https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077</steamWorkshopUrl></li></modDependencies>
+  <modDependencies>
+    <li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName><steamWorkshopUrl>https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077</steamWorkshopUrl></li>
+    <li><packageId>erdelf.humanoidalienraces</packageId><displayName>Humanoid Alien Races</displayName><steamWorkshopUrl>https://steamcommunity.com/sharedfiles/filedetails/?id=839005762</steamWorkshopUrl></li>
+  </modDependencies>
   <loadAfter><li>brrainz.harmony</li><li>erdelf.HumanoidAlienRaces</li><li>AveryTheKitty.XenohumansAnthromorphs</li></loadAfter>
-  <description>XML-driven growth profiles for humanlike pawns. Version 0.4, with optional HAR race rules and safe body-type fallback, built for RimWorld 1.7 Waylith/.NET 10.</description>
+  <description>XML-driven growth profiles for humanlike pawns. Version 0.4 requires HAR; optional race-specific rules and safe body-type fallback are built for RimWorld 1.7 Waylith/.NET 10.</description>
 </ModMetaData>
