@@ -25,6 +25,8 @@
     <profileDescription>Choose a growth profile.</profileDescription>
     <growthSeconds>20</growthSeconds>
     <regressionSeconds>30</regressionSeconds>
+    <toolsLabel>DEV: Growth</toolsLabel>
+    <toolsDescription>Inspect growth, adjust mass or choose a profile.</toolsDescription>
     <inspectorLabel>Growth inspector</inspectorLabel>
     <inspectorDescription>Inspect current and target transformation values.</inspectorDescription>
     <inspectorFormat>Profile: {0} | Stage: {1} | Target: {2:0.0} kg | Realized: {3:0.0} kg | Limit: {4:0.0} kg | Body: {5:0.00} x {6:0.00} | Head: {7:0.00} | Added physical mass: {8:0.0} kg | Body size factor: {9:0.00}</inspectorFormat>

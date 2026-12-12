@@ -17,6 +17,7 @@ namespace GrowthMass
         public string addDescription = "Increase growth mass.", removeDescription = "Decrease growth mass.", resetDescription = "Restore baseline mass.", profileDescription = "Choose a growth profile.";
         public int refreshInterval = 6;
         public float growthSeconds = 20f, regressionSeconds = 20f;
+        public string toolsLabel = "DEV: Growth", toolsDescription = "Inspect growth, adjust mass or choose a profile.";
         public string inspectorLabel = "Growth inspector", inspectorDescription = "Inspect target and realized growth.";
         public string inspectorFormat = "Profile: {0} | Stage: {1} | Target: {2:0.0} kg | Realized: {3:0.0} kg | Limit: {4:0.0} kg | Body: {5:0.00} x {6:0.00} | Head: {7:0.00} | Added physical mass: {8:0.0} kg | Body size factor: {9:0.00}";
         public string limitInspectorFormat = "Policy: {0} | Base limit: {1:0.0} kg | Effective limit: {2:0.0} kg | Normalized: {3:P1} | Independent: requested {4:0.0} kg, accepted {5:0.0} kg";

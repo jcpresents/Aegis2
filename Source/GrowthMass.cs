@@ -402,6 +402,20 @@ namespace GrowthMass
             foreach (var gizmo in __result) yield return gizmo;
             if (!Prefs.DevMode || !GrowthAPI.IsEligible(__instance) || __instance.Dead) yield break;
             var s = GrowthSettingsDef.Current;
+            yield return new Command_Action
+            {
+                defaultLabel = s.toolsLabel,
+                defaultDesc = s.toolsDescription,
+                icon = TexButton.OpenStatsReport,
+                groupable = false,
+                action = () => Find.WindowStack.Add(new FloatMenu(
+                    GrowthTools(__instance, s).Select(tool => new FloatMenuOption(tool.defaultLabel, tool.action)
+                        { tooltip = tool.defaultDesc }).ToList()))
+            };
+        }
+
+        private static IEnumerable<Command_Action> GrowthTools(Pawn __instance, GrowthSettingsDef s)
+        {
             yield return new Command_Action { defaultLabel = s.inspectorLabel, defaultDesc = s.inspectorDescription, action = () => {
                 var p = __instance; var b = GrowthAPI.GetBodyScale(p);
                 string report = string.Format(s.inspectorFormat, GrowthAPI.GetProfile(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetStage(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetMass(p), GrowthAPI.GetRealizedMass(p), GrowthAPI.GetMaxMass(p), b.x, b.y, GrowthAPI.GetHeadScale(p), GrowthAPI.GetAddedPhysicalMass(p), GrowthAPI.GetBodySizeFactor(p));

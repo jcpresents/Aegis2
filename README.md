@@ -70,7 +70,7 @@ Events: `MassChanged(Pawn,float old,float current)`, `StageChanged(Pawn,GrowthSt
 
 ## Test checklist
 
-1. Start disposable Human Sandbox save, enable Dev Mode, select adult humanlike pawn. Four Growth commands should appear. Select each profile using the profile menu.
+1. Start disposable Human Sandbox save, enable Dev Mode, select adult humanlike pawn. Open **DEV: Growth** to see the inspector, mass adjustments, reset and profile picker. Select each profile using the profile menu.
 2. Titan at 0/500/1000 kg should use original body type with 1/2/3x root scale. Bulk at 350/700 should switch to Fat/Hulk with little size change. Hybrid at 300/650 should switch to Fat/Hulk while growing continuously.
 3. Reset each path; original body type and scale should return. Save/reload mid-stage, then reset. Test profile switching and removing the hediff.
 4. Check all directions, apparel, hair/headgear, portraits, beds, zoom levels, weapons and shadows. The root patch is intended to scale descendants together; separate head scaling/offsets and cache bypass need particular testing. Missing graphics or unexpected scale must be addressed before production use.
@@ -87,7 +87,7 @@ No live texture interpolation, animation, custom art, automatic currency bridge,
 - `headOffsetXCurve` and `headOffsetYCurve` optionally add normalized-progress offsets to the stage's head offset. Missing curves contribute zero. Units are render-local X/Z.
 - `exitNotification` on a stage uses the same structure/tokens as `notification`, but fires on leaving the stage (configure growth/regression flags accordingly). No effects or abilities are automatically applied.
 - New API: `SetMassImmediate(pawn, kg)` bypasses the timing delay; `GetRealizedMass`, `GetRealizedNormalized`, `GetAddedPhysicalMass`, `GetHeadOffset`; event `RealizedMassChanged(Pawn,float old,float current)` fires on realized updates. Existing MassChanged is target currency. API calls are game-thread only. Other mods should not write severity directly if they require target events.
-- Fifth dev gizmo, Growth inspector, opens a read-only snapshot menu with profile, stage, target, realized, cap, scale and physical contribution; includes immediate reset. All displayed field labels are customizable via the pipe-separated `inspectorFormat`. Reopen to refresh. It is not a live slider or full custom window.
+- Growth inspector in **DEV: Growth** opens a read-only snapshot menu with profile, stage, target, realized, cap, scale and physical contribution; includes immediate reset. All displayed field labels are customizable via the pipe-separated `inspectorFormat`. Reopen to refresh. It is not a live slider or full custom window.
 - Graphics tree invalidation is limited to stage/body changes, entering/leaving zero and forced updates. Continuous scaling relies on the inherited live rendering and cache bypass hooks; portraits may need extra invalidation, and actual cache behavior is unverified.
 
 ### Additional regression checks
