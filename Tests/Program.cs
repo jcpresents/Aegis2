@@ -38,6 +38,7 @@ class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
+        NaturalTests.Run(Check);
         var normal = new GrowthStageDef { defName = "Normal" };
         var broad = new GrowthStageDef { defName = "Broad" };
         var hulk = new GrowthStageDef { defName = "Hulk" };

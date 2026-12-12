@@ -13,6 +13,8 @@ namespace GrowthMass
     {
         public GrowthProfileDef profile;
         private BodyTypeDef originalBody, appliedBody;
+        internal BodyTypeDef UnderlyingBody => originalBody;
+        internal bool OverridesBody { get; private set; }
         private GrowthStageDef lastStage;
         private float lastMass = -1f;
         private float lastLimit = -1f;
@@ -82,6 +84,9 @@ namespace GrowthMass
             Scribe_Defs.Look(ref profile, "growthProfile");
             Scribe_Defs.Look(ref originalBody, "originalBody");
             Scribe_Defs.Look(ref appliedBody, "appliedBody");
+            bool overrides = OverridesBody;
+            Scribe_Values.Look(ref overrides, "gmOverridesBody", false);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) OverridesBody = overrides;
             Scribe_Defs.Look(ref lastStage, "lastStage");
             Scribe_Values.Look(ref lastMass, "lastMass", -1f);
             Scribe_Values.Look(ref lastLimit, "lastLimit", -1f);
@@ -89,6 +94,7 @@ namespace GrowthMass
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 InitializeOwnership();
+                OverridesBody |= appliedBody != null;
                 // An unavailable provider is retained until the loaded game has finished
                 // giving installed mods an opportunity to register their identifiers.
                 providerMasses = providerMasses.Where(x => x != null && GrowthAPI.ValidProviderId(x.id) &&
@@ -109,6 +115,7 @@ namespace GrowthMass
         {
             base.PostRemoved();
             RestoreBody();
+            NaturalState.Get(pawn)?.ApplyBody(pawn);
             pawn?.Drawer?.renderer?.SetAllGraphicsDirty();
         }
         private void RestoreBody()
@@ -130,6 +137,12 @@ namespace GrowthMass
             bool bodyChanged = false;
             if (pawn.story != null)
             {
+                if (target != null && !OverridesBody)
+                {
+                    var before = pawn.story.bodyType;
+                    NaturalState.Get(pawn)?.ReleaseBody(pawn);
+                    bodyChanged = before != pawn.story.bodyType;
+                }
                 if (appliedBody != null && pawn.story.bodyType != appliedBody) { originalBody = null; appliedBody = null; }
                 if (target == null) { if (appliedBody != null) { RestoreBody(); bodyChanged = true; } else originalBody = null; }
                 else if (pawn.story.bodyType != target)
@@ -138,6 +151,9 @@ namespace GrowthMass
                     pawn.story.bodyType = target; appliedBody = target; bodyChanged = true;
                 }
             }
+            bool released = OverridesBody || bodyChanged;
+            OverridesBody = target != null;
+            if (target == null && released) NaturalState.Get(pawn)?.ApplyBody(pawn);
             var previous = lastStage;
             float previousMass = lastMass;
             bool visualBoundaryCrossed = !force && previous == stage &&
@@ -278,6 +294,7 @@ namespace GrowthMass
             GrowthRaceRules.Initialize();
             ConditionGrowthState.ValidateLoadedReferences();
             var harmony = new Harmony("growthmass.core");
+            Install(harmony, "natural growth", () => NaturalHooks.Install(harmony));
             Install(harmony, "physical size", () => harmony.Patch(AccessTools.PropertyGetter(typeof(Pawn), "BodySize"), postfix: HM(nameof(Patches.BodySize))));
             Install(harmony, "render root", () => {
                 Patches.ParentField = AccessTools.Field(typeof(PawnRenderNode), "parent");
@@ -342,27 +359,32 @@ namespace GrowthMass
         {
             var parent = ParentField != null ? ParentField.GetValue(__instance) : ParentProperty.GetValue(__instance, null);
             var pawn = PawnField.GetValue(__0) as Pawn;
-            if (GrowthAPI.GetRealizedMass(pawn) <= 0f) return;
-            var scale = GrowthAPI.GetBodyScale(pawn);
+            bool induced = GrowthAPI.GetRealizedMass(pawn) > 0f;
+            var natural = induced ? null : NaturalState.Visible(pawn);
+            if (!induced && natural == null) return;
+            var scale = induced ? GrowthAPI.GetBodyScale(pawn) : natural.BodyScale;
             if (parent == null) { __4.x *= scale.x; __4.z *= scale.y; }
             else if (IsHeadNode(__instance) && GrowthRaceRules.Get(pawn)?.inheritBodyScaleForHead != true)
             {
-                var offset = GrowthAPI.GetHeadOffset(pawn);
+                var offset = induced ? GrowthAPI.GetHeadOffset(pawn) : natural.stage?.headOffset ?? Vector2.zero;
                 if (FirstVectorIsOffset) { __1.x += offset.x; __1.z += offset.y; }
                 else { __2.x += offset.x; __2.z += offset.y; }
-                float head = GrowthAPI.GetHeadScale(pawn);
+                float head = induced ? GrowthAPI.GetHeadScale(pawn) : natural.HeadScale;
                 __4.x *= head / scale.x; __4.z *= head / scale.y;
             }
         }
         public static void BypassCache(PawnRenderer __instance, MethodBase __originalMethod, object[] __args)
         {
-            if (GrowthAPI.GetRealizedMass(RendererPawn.GetValue(__instance) as Pawn) <= 0f) return;
+            var pawn = RendererPawn.GetValue(__instance) as Pawn;
+            if (GrowthAPI.GetRealizedMass(pawn) <= 0f && NaturalState.Visible(pawn) == null) return;
             var argument = CacheArguments[__originalMethod];
             __args[argument.Key] = argument.Value;
         }
         public static void StatValue(Thing __0, StatDef __1, ref float __result)
         {
             var p = __0 as Pawn;
+            if (__1 == StatDefOf.Mass && NaturalState.Active(p) is { } natural)
+                __result = Mathf.Max(0f, __result + natural.kg - natural.baseline);
             if (GrowthAPI.GetRealizedMass(p) <= 0f) return;
             float progress = GrowthAPI.GetRealizedNormalized(p);
             var stage = GrowthAPI.GetStage(p);

@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using Verse;
+
+namespace GrowthMass;
+
+public sealed class WeightBand
+{
+    public float min, max, weight = 1;
+}
+
+public sealed class NaturalPopulation
+{
+    public List<ThingDef> races = new();
+    public Gender sex = Gender.None;
+    public bool eligible = true;
+    public List<WeightBand> bands = new();
+    internal bool Matches(Pawn p) => (sex == Gender.None || sex == p.gender)
+        && (races.Count == 0 || races.Contains(p.def));
+}
+
+public sealed class ActivityRule
+{
+    public string job, workType;
+    public float multiplier = 1;
+    internal bool Matches(Pawn p) => (job == null || p.CurJobDef?.defName == job)
+        && (workType == null || p.CurJob?.workGiverDef?.workType?.defName == workType);
+}
+
+public sealed class NaturalSettingsDef : Def
+{
+    public static NaturalSettingsDef Current => DefDatabase<NaturalSettingsDef>.GetNamed("GM_Natural");
+    public List<NaturalPopulation> populations = new();
+    public List<ActivityRule> activities = new();
+    public float referenceKg = 60, minKg = 38, maxKg = 160;
+    public int interval = 600;
+    public float variation = .1f, kgPerNutrition = .55f, basalFactor = 1.08f;
+    public float activityShare = .28f, digestionDays = .5f, equilibriumBand = 3, returnRate = .025f;
+    public float sleep = .5f, idle = 1, walking = 1.4f, combat = 3, exercise = 3.5f;
+    public float walkChanceFactor = 1.5f;
+    public string masterLabel, metabolismLabel, appearanceLabel, exerciseLabel, readoutLabel, readoutFormat;
+
+    internal NaturalPopulation Population(Pawn p)
+    {
+        foreach (var rule in populations)
+            if (rule.Matches(p)) return rule;
+        return null;
+    }
+    internal float Activity(Pawn p)
+    {
+        if (!p.Awake()) return sleep;
+        if (p.CurJobDef?.defName == "GoForWalk" && NaturalMod.Options.exercise) return exercise;
+        foreach (var rule in activities)
+            if (rule.Matches(p)) return rule.multiplier;
+        if (p.InMentalState && p.MentalStateDef.IsAggro) return combat;
+        return p.pather?.Moving == true ? walking : idle;
+    }
+
+    public override IEnumerable<string> ConfigErrors()
+    {
+        foreach (var error in base.ConfigErrors()) yield return error;
+        if (interval < 1 || !Positive(referenceKg) || !Positive(minKg) || !Positive(maxKg) || maxKg <= minKg)
+            yield return "Expected a positive interval and ordered positive mass bounds.";
+        if (!Positive(digestionDays) || !Positive(basalFactor) || !Positive(kgPerNutrition)
+            || !(variation >= 0 && variation < 1) || !(activityShare >= 0 && activityShare <= 1)
+            || !Nonnegative(equilibriumBand) || !Nonnegative(returnRate))
+            yield return "Invalid metabolic constants.";
+        if (populations.Any(x => x.eligible && (x.bands.Count == 0 || x.bands.Any(b =>
+            !Positive(b.weight) || !Positive(b.min) || !Positive(b.max) || b.max < b.min))))
+            yield return "Eligible populations require positive weighted ranges.";
+        if (activities.Any(a => (a.job == null && a.workType == null) || !Nonnegative(a.multiplier))
+            || !new[] { sleep, idle, walking, combat, exercise, walkChanceFactor }.All(Nonnegative))
+            yield return "Invalid activity rule or multiplier.";
+    }
+    private static bool Nonnegative(float v) => float.IsFinite(v) && v >= 0;
+    private static bool Positive(float v) => float.IsFinite(v) && v > 0;
+}
+
+public sealed class NaturalProfileDef : Def
+{
+    public float weight = 1;
+    public List<ThingDef> races = new();
+    public List<GrowthCheckpoint> stages = new();
+    public SimpleCurve width, height, head;
+    public bool Supports(ThingDef race) => races.Count == 0 || races.Contains(race);
+    public GrowthStageDef Resolve(float kg, GrowthStageDef previous = null)
+    {
+        // Most samples remain in one band. Avoid sorting or allocating in that case.
+        if (previous != null)
+        {
+            float entered = -1, exit = -1, highest = -1;
+            foreach (var checkpoint in stages)
+            {
+                if (checkpoint.stage == previous)
+                {
+                    entered = checkpoint.threshold;
+                    exit = checkpoint.ExitThreshold;
+                }
+                if (checkpoint.threshold <= kg) highest = Math.Max(highest, checkpoint.threshold);
+            }
+            if (entered >= 0 && kg >= exit && highest <= entered) return previous;
+        }
+        return GrowthProfileDef.ResolveStage(stages, kg, previous);
+    }
+
+    public override IEnumerable<string> ConfigErrors()
+    {
+        foreach (var error in base.ConfigErrors()) yield return error;
+        if (!float.IsFinite(weight) || weight < 0 || stages.Count == 0 ||
+            stages.Any(x => x.stage == null || !float.IsFinite(x.threshold) || !float.IsFinite(x.ExitThreshold)
+                || x.ExitThreshold < 0 || x.ExitThreshold > x.threshold)
+            || stages.Min(x => x.threshold) != 0 || stages.Select(x => x.stage).Distinct().Count() != stages.Count
+            || stages.Select(x => x.threshold).Distinct().Count() != stages.Count)
+            yield return "Set nonnegative weight and unique stages with distinct thresholds starting at zero.";
+    }
+}

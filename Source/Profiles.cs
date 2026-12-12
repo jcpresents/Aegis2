@@ -48,7 +48,13 @@ namespace GrowthMass
         public List<GrowthCheckpoint> stages = new List<GrowthCheckpoint>();
         public List<GrowthStatCurve> stats = new List<GrowthStatCurve>();
         public float Limit => maxMass > 0f ? maxMass : Mathf.Max(0.001f, GrowthSettingsDef.Current.maxMass);
-        public GrowthStageDef Stage(float progress)
+        public GrowthStageDef Stage(float progress) => ResolveStage(stages, progress, null);
+        internal static GrowthStageDef ResolveStage(List<GrowthCheckpoint> stages, float progress, GrowthStageDef previous)
+        {
+            if (progress <= 0f || previous == null) return AtThreshold(stages, progress);
+            return Hysteresis(stages, progress, previous);
+        }
+        private static GrowthStageDef AtThreshold(List<GrowthCheckpoint> stages, float progress)
         {
             GrowthStageDef best = null; float threshold = float.NegativeInfinity;
             foreach (var entry in stages)
@@ -58,10 +64,13 @@ namespace GrowthMass
         }
         public GrowthStageDef HystereticStage(float progress, GrowthStageDef previous)
         {
-            if (progress <= 0f || previous == null) return Stage(progress);
+            return ResolveStage(stages, progress, previous);
+        }
+        private static GrowthStageDef Hysteresis(List<GrowthCheckpoint> stages, float progress, GrowthStageDef previous)
+        {
             var ordered = stages.Where(x => x.stage != null).OrderBy(x => x.threshold).ToList();
             int index = ordered.FindIndex(x => x.stage == previous);
-            if (index < 0) return Stage(progress);
+            if (index < 0) return AtThreshold(stages, progress);
             while (index + 1 < ordered.Count && progress >= ordered[index + 1].threshold) index++;
             while (index >= 0 && progress < ordered[index].ExitThreshold) index--;
             return index >= 0 ? ordered[index].stage : null;
