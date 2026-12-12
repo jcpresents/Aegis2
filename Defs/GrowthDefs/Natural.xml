@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <GrowthMass.NaturalSettingsDef>
+    <defName>GM_Natural</defName>
+    <label>natural growth</label>
+    <description>Give adult humanlikes individual weights and profiles. Turning this off restores their original appearance and pauses simulation. Saved weights are retained.</description>
+    <masterLabel>Enable Natural Growth</masterLabel>
+    <appearanceLabel>Change body shape with weight</appearanceLabel>
+    <metabolismLabel>Simulate nutrition and activity</metabolismLabel>
+    <exerciseLabel>Encourage outdoor walks and count them as exercise</exerciseLabel>
+    <readoutLabel>Show natural weight in the inspection panel</readoutLabel>
+    <readoutFormat>Natural weight {0:0.0} kg · {1} · {2:+0.00;-0.00;0.00} kg/day</readoutFormat>
+    <referenceKg>60</referenceKg>
+    <minKg>38</minKg>
+    <maxKg>160</maxKg>
+    <!-- First match wins. Insert race or sex overrides before this fallback. -->
+    <populations>
+      <li>
+        <bands>
+          <li><min>45</min><max>57</max><weight>16</weight></li>
+          <li><min>57</min><max>74</max><weight>50</weight></li>
+          <li><min>74</min><max>90</max><weight>24</weight></li>
+          <li><min>90</min><max>118</max><weight>10</weight></li>
+        </bands>
+      </li>
+    </populations>
+    <interval>600</interval>
+    <variation>0.1</variation>
+    <kgPerNutrition>0.55</kgPerNutrition>
+    <basalFactor>1.08</basalFactor>
+    <activityShare>0.28</activityShare>
+    <digestionDays>0.5</digestionDays>
+    <equilibriumBand>3</equilibriumBand>
+    <returnRate>0.025</returnRate>
+    <sleep>0.5</sleep>
+    <idle>1</idle>
+    <walking>1.4</walking>
+    <combat>3</combat>
+    <exercise>3.5</exercise>
+    <walkChanceFactor>1.5</walkChanceFactor>
+    <activities>
+      <li><job>Research</job><multiplier>1</multiplier></li>
+      <li><job>AttackMelee</job><multiplier>3</multiplier></li>
+      <li><job>AttackStatic</job><multiplier>3</multiplier></li>
+      <li><job>Wait_Combat</job><multiplier>3</multiplier></li>
+      <li><job>HaulToCell</job><multiplier>2</multiplier></li>
+      <li><job>HaulToContainer</job><multiplier>2</multiplier></li>
+      <li><job>Mine</job><multiplier>2.5</multiplier></li>
+      <li><job>Sow</job><multiplier>1.8</multiplier></li>
+      <li><job>Harvest</job><multiplier>1.8</multiplier></li>
+      <li><workType>Cooking</workType><multiplier>1.2</multiplier></li>
+      <li><workType>Crafting</workType><multiplier>1.5</multiplier></li>
+      <li><workType>Tailoring</workType><multiplier>1.5</multiplier></li>
+      <li><workType>Smithing</workType><multiplier>1.5</multiplier></li>
+      <li><workType>Art</workType><multiplier>1.5</multiplier></li>
+      <li><workType>Growing</workType><multiplier>1.8</multiplier></li>
+      <li><workType>PlantCutting</workType><multiplier>1.8</multiplier></li>
+      <li><workType>Hauling</workType><multiplier>2</multiplier></li>
+      <li><workType>Construction</workType><multiplier>2.2</multiplier></li>
+      <li><workType>Mining</workType><multiplier>2.5</multiplier></li>
+    </activities>
+  </GrowthMass.NaturalSettingsDef>
+
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalThin</defName>
+    <label>thin</label>
+    <bodyType>Thin</bodyType>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalRegular</defName>
+    <label>regular</label>
+    <maleBodyType>Male</maleBodyType><femaleBodyType>Female</femaleBodyType>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalHeavy</defName>
+    <label>heavy</label>
+    <bodyType>Fat</bodyType>
+  </GrowthMass.GrowthStageDef>
+
+  <GrowthMass.NaturalProfileDef Name="GM_NaturalBase" Abstract="True">
+    <width><points><li>(38, 0.92)</li><li>(68, 1)</li><li>(160, 1.22)</li></points></width>
+    <height><points><li>(38, 0.99)</li><li>(68, 1)</li><li>(160, 1.02)</li></points></height>
+    <head><points><li>(38, 1)</li><li>(160, 1)</li></points></head>
+  </GrowthMass.NaturalProfileDef>
+  <GrowthMass.NaturalProfileDef ParentName="GM_NaturalBase">
+    <defName>GM_Slender</defName>
+    <label>Slender</label>
+    <description>Regular from 60 kg and heavy from 110 kg at the reference size.</description>
+    <weight>25</weight>
+    <stages>
+      <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
+      <li><threshold>60</threshold><exitThreshold>57</exitThreshold><stage>GM_NaturalRegular</stage></li>
+      <li><threshold>110</threshold><exitThreshold>107</exitThreshold><stage>GM_NaturalHeavy</stage></li>
+    </stages>
+  </GrowthMass.NaturalProfileDef>
+  <GrowthMass.NaturalProfileDef ParentName="GM_NaturalBase">
+    <defName>GM_Standard</defName>
+    <label>Standard</label>
+    <description>Regular from 65 kg and heavy from 95 kg at the reference size.</description>
+    <weight>55</weight>
+    <stages>
+      <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
+      <li><threshold>65</threshold><exitThreshold>62</exitThreshold><stage>GM_NaturalRegular</stage></li>
+      <li><threshold>95</threshold><exitThreshold>92</exitThreshold><stage>GM_NaturalHeavy</stage></li>
+    </stages>
+  </GrowthMass.NaturalProfileDef>
+  <GrowthMass.NaturalProfileDef ParentName="GM_NaturalBase">
+    <defName>GM_Stocky</defName>
+    <label>Stocky</label>
+    <description>Regular from 70 kg and heavy from 85 kg at the reference size.</description>
+    <weight>20</weight>
+    <stages>
+      <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
+      <li><threshold>70</threshold><exitThreshold>67</exitThreshold><stage>GM_NaturalRegular</stage></li>
+      <li><threshold>85</threshold><exitThreshold>82</exitThreshold><stage>GM_NaturalHeavy</stage></li>
+    </stages>
+  </GrowthMass.NaturalProfileDef>
+</Defs>

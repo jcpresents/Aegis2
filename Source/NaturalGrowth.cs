@@ -1,0 +1,234 @@
+using System;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using RimWorld;
+using Verse;
+
+namespace GrowthMass;
+
+public readonly record struct NaturalSnapshot(float Kilograms, float Baseline, float Equilibrium,
+    float Metabolism, float KgPerDay, NaturalProfileDef Profile, GrowthStageDef Stage);
+
+public static partial class GrowthAPI
+{
+    public static bool NaturalGrowthEnabled => NaturalMod.Options?.enabled == true;
+    public static NaturalSnapshot? GetNaturalGrowth(Pawn p) => NaturalState.Get(p)?.Snapshot;
+    public static float GetEffectiveBodyMass(Pawn p) =>
+        (NaturalState.Active(p)?.kg ?? NaturalState.Baseline(p)) + GetAddedPhysicalMass(p);
+
+    public static void SetNaturalWeight(Pawn p, float kg, bool resetEquilibrium = false)
+    {
+        if (!float.IsFinite(kg)) throw new ArgumentOutOfRangeException(nameof(kg));
+        var state = NaturalState.Require(p);
+        state.kg = state.Clamp(kg);
+        if (resetEquilibrium) state.anchor = state.kg;
+        state.Refresh(p);
+    }
+
+    public static void SetMetabolism(Pawn p, float factor)
+    {
+        if (!float.IsFinite(factor) || factor <= 0) throw new ArgumentOutOfRangeException(nameof(factor));
+        NaturalState.Require(p).rate = factor;
+    }
+
+    public static void SetNaturalProfile(Pawn p, NaturalProfileDef profile)
+    {
+        if (profile == null || !profile.Supports(p?.def)) throw new ArgumentException(nameof(profile));
+        var state = NaturalState.Require(p);
+        state.profile = profile;
+        state.stage = null;
+        state.preserve = false;
+        state.Refresh(p, true);
+    }
+}
+
+internal sealed class NaturalState : IExposable
+{
+    public NaturalState() { }
+    // Lives and saves with the pawn, including while it is unspawned. No global pawn registry.
+    internal static readonly ConditionalWeakTable<Pawn, NaturalState> States = new();
+    internal float kg, anchor, rate = 1, baseline, intake, trend;
+    internal NaturalProfileDef profile;
+    internal GrowthStageDef stage;
+    internal bool preserve;
+    private BodyTypeDef original, applied;
+    private static NaturalSettingsDef Config => NaturalSettingsDef.Current;
+    internal NaturalSnapshot Snapshot => new(kg, baseline, anchor, rate, trend, profile, stage);
+    internal float ReferenceWeight => kg * Config.referenceKg / baseline;
+    private float Scale(SimpleCurve curve, float factor) =>
+        Math.Max(.01f, GrowthProfileDef.Eval(curve, ReferenceWeight) * factor);
+    internal UnityEngine.Vector2 BodyScale => new(Scale(profile.width, stage?.bodyScale ?? 1),
+        Scale(profile.height, stage?.bodyScale ?? 1));
+    internal float HeadScale => Scale(profile.head, stage?.headScale ?? 1);
+    internal float Clamp(float value) => Math.Clamp(value, Config.minKg * baseline / Config.referenceKg,
+        Config.maxKg * baseline / Config.referenceKg);
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref kg, "kg");
+        Scribe_Values.Look(ref anchor, "equilibrium");
+        Scribe_Values.Look(ref baseline, "baseline");
+        Scribe_Values.Look(ref rate, "metabolism", 1f);
+        Scribe_Values.Look(ref intake, "nutrition");
+        Scribe_Values.Look(ref trend, "trend");
+        Scribe_Values.Look(ref preserve, "preserve");
+        Scribe_Defs.Look(ref profile, "profile");
+        Scribe_Defs.Look(ref stage, "stage");
+        Scribe_Defs.Look(ref original, "original");
+        Scribe_Defs.Look(ref applied, "applied");
+    }
+
+    internal static NaturalState Get(Pawn p) => p != null && States.TryGetValue(p, out var state) ? state : null;
+    internal static NaturalState Active(Pawn p) => GrowthAPI.NaturalGrowthEnabled && Get(p) is { profile: not null } state
+        && !p.Dead && p.DevelopmentalStage == DevelopmentalStage.Adult && state.profile.Supports(p.def)
+        && Config.Population(p)?.eligible == true ? state : null;
+    internal static NaturalState Visible(Pawn p) => NaturalMod.Options?.appearance == true ? Active(p) : null;
+    internal static bool Eligible(Pawn p) => GrowthAPI.IsEligible(p) && !p.Dead && p.story != null
+        && p.DevelopmentalStage == DevelopmentalStage.Adult && Config.Population(p)?.eligible == true;
+    internal static float Baseline(Pawn p) => Math.Max(.01f, p.def.statBases.GetStatValueFromList(StatDefOf.Mass, Config.referenceKg)
+        * p.RaceProps.baseBodySize);
+
+    internal static NaturalState Require(Pawn p) => Ensure(p)
+        ?? throw new InvalidOperationException("Natural Growth requires an eligible living adult and enabled settings.");
+
+    internal static NaturalState Ensure(Pawn p, bool generated = false)
+    {
+        if (!GrowthAPI.NaturalGrowthEnabled || !Eligible(p)) return null;
+        var state = Get(p);
+        if (state?.profile != null && state.profile.Supports(p.def) && state.baseline > 0) return state;
+        var rules = Config.Population(p);
+        if (rules.bands.Count == 0) return null;
+        Rand.PushState(Gen.HashCombineInt(p.thingIDNumber, 173925));
+        try
+        {
+            if (!DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x => x.Supports(p.def) && x.weight > 0)
+                .TryRandomElementByWeight(x => x.weight, out var selected)) return null;
+            if (state == null)
+            {
+                float nominal = Baseline(p);
+                var band = rules.bands.RandomElementByWeight(x => x.weight);
+                state = new NaturalState { baseline = nominal, profile = selected,
+                    rate = Rand.Range(1 - Config.variation, 1 + Config.variation) };
+                float sample = Rand.Range(band.min, band.max);
+                if (!generated)
+                {
+                    // Preserve special sprites until the next real stage transition.
+                    var body = (GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.UnderlyingBody ?? p.story.bodyType;
+                    var ordered = selected.stages.OrderBy(x => x.threshold).ToArray();
+                    int index = Array.FindIndex(ordered, x => ResolveBody(p, x.stage) == body);
+                    if (index < 0) state.preserve = true;
+                    else
+                    {
+                        float low = Math.Max(Config.minKg, ordered[index].threshold);
+                        float high = index + 1 < ordered.Length ? ordered[index + 1].threshold - .01f : Config.maxKg;
+                        if (high >= low && low <= Config.maxKg)
+                        {
+                            // Sample the conditional distribution instead of piling up at the threshold.
+                            high = Math.Min(high, Config.maxKg);
+                            float Overlap(WeightBand b) => b.min == b.max
+                                ? (b.min >= low && b.min <= high ? b.weight : 0)
+                                : b.weight * Math.Max(0, Math.Min(high, b.max) - Math.Max(low, b.min)) / (b.max - b.min);
+                            sample = rules.bands.TryRandomElementByWeight(Overlap, out var match)
+                                ? Rand.Range(Math.Max(low, match.min), Math.Min(high, match.max))
+                                : Math.Clamp(sample, low, high);
+                        }
+                        else state.preserve = true;
+                    }
+                }
+                state.anchor = state.kg = state.Clamp(sample * nominal / Config.referenceKg);
+                States.Add(p, state);
+            }
+            else
+            {
+                state.profile = selected;
+                state.stage = null;
+                state.baseline = Baseline(p);
+            }
+            state.Refresh(p, true);
+            return state;
+        }
+        finally { Rand.PopState(); }
+    }
+
+    internal static BodyTypeDef ResolveBody(Pawn p, GrowthStageDef stage)
+    {
+        if (stage == null) return null;
+        var rule = GrowthRaceRules.Get(p);
+        var body = rule == null ? stage.ResolveBody(p) : rule.ResolveBody(null, stage, p.gender);
+        return GrowthRaceRules.AllowsBodyType(p.def, rule, body, true) ? body : null;
+    }
+
+    internal void Refresh(Pawn p, bool force = false)
+    {
+        var previous = stage;
+        stage = profile.Resolve(ReferenceWeight, previous);
+        if (previous != null && previous != stage) preserve = false;
+        if ((GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.OverridesBody != true)
+            ApplyBody(p);
+        if (force || previous != stage) p.Drawer?.renderer?.SetAllGraphicsDirty();
+        if (previous != null && stage != previous && !force)
+        {
+            var n = stage?.notification;
+            bool gain = profile.stages.Find(x => x.stage == stage)?.threshold >
+                profile.stages.Find(x => x.stage == previous)?.threshold;
+            if (n?.enabled == true && (!n.playerOnly || p.Faction == Faction.OfPlayer)
+                && (gain ? n.notifyOnGrowth : n.notifyOnRegression))
+            {
+                string Format(string s) => s.Replace("{PAWN}", p.LabelShort.ToString())
+                    .Replace("{STAGE}", stage.LabelCap.ToString()).Replace("{PROFILE}", profile.LabelCap.ToString())
+                    .Replace("{MASS}", kg.ToString("0.##"));
+                Find.LetterStack.ReceiveLetter(Format(n.label), Format(n.text), n.letterDef ?? LetterDefOf.NeutralEvent, p);
+            }
+        }
+    }
+
+    internal void ReleaseBody(Pawn p)
+    {
+        if (original != null && p.story?.bodyType == applied) p.story.bodyType = original;
+        original = applied = null;
+    }
+
+    internal void ApplyBody(Pawn p)
+    {
+        if (p.story == null) return;
+        var current = p.story.bodyType;
+        if (applied != current) original = applied = null;
+        var target = !preserve && Visible(p) != null ? ResolveBody(p, stage) : null;
+        if (target == null)
+        {
+            ReleaseBody(p);
+        }
+        else if (target != current)
+        {
+            original ??= current;
+            p.story.bodyType = applied = target;
+        }
+        if (current != p.story.bodyType) p.Drawer?.renderer?.SetAllGraphicsDirty();
+    }
+
+    internal void Update(Pawn p, float days)
+    {
+        var food = p.needs?.food;
+        if (food == null || !NaturalMod.Options.metabolism) return;
+        float daily = food.FoodFallPerTickAssumingCategory(HungerCategory.Fed, true) * 60000;
+        if (daily <= 0 || !float.IsFinite(daily)) return;
+        Advance(Config, days, daily, Config.Activity(p));
+        if (profile.Resolve(ReferenceWeight, stage) != stage) Refresh(p);
+    }
+
+    internal void Advance(NaturalSettingsDef c, float days, float daily, float activity)
+    {
+        float digested = intake * (1 - MathF.Exp(-days / c.digestionDays));
+        intake -= digested;
+        float cost = daily * c.basalFactor * rate * (1 + c.activityShare * (activity - 1));
+        float scale = baseline / c.referenceKg;
+        float deviation = kg - anchor;
+        float correction = MathF.CopySign(Math.Max(0, Math.Abs(deviation) - c.equilibriumBand * scale), deviation);
+        // Equilibrium can reduce a deficit but cannot create mass without nutrition.
+        float energy = (digested - cost * days) * c.kgPerNutrition;
+        float delta = energy - Math.Max(-digested * c.kgPerNutrition, correction * c.returnRate * days);
+        float next = Math.Clamp(kg + delta, c.minKg * scale, c.maxKg * scale);
+        trend += ((next - kg) / days - trend) * (1 - MathF.Exp(-days));
+        kg = next;
+    }
+}

@@ -140,7 +140,10 @@ namespace GrowthMass
         {
             // Run after LoadedGame callbacks, when installed mods have registered IDs.
             foreach (var pawn in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.Distinct().ToList())
+            {
                 CleanupPawnProviders(pawn);
+                NaturalHooks.Reconcile(pawn);
+            }
         }
     }
 

@@ -1,0 +1,51 @@
+using System;
+using System.Reflection;
+using GrowthMass;
+
+static class NaturalTests
+{
+    internal static void Run(Action<bool, string> check)
+    {
+        check(!new NaturalOptions().enabled && !GrowthAPI.NaturalGrowthEnabled, "natural growth defaults off");
+        var slim = new GrowthStageDef();
+        var regular = new GrowthStageDef();
+        var heavy = new GrowthStageDef();
+        var profile = new NaturalProfileDef
+        {
+            stages = {
+                new GrowthCheckpoint { stage = heavy, threshold = 95, exitThreshold = 92 },
+                new GrowthCheckpoint { stage = slim, threshold = 0 },
+                new GrowthCheckpoint { stage = regular, threshold = 65, exitThreshold = 62 }
+            }
+        };
+        check(profile.Resolve(95, slim) == heavy && profile.Resolve(92, heavy) == heavy
+            && profile.Resolve(91, heavy) == regular && profile.Resolve(61, heavy) == slim,
+            "natural checkpoints use kg and retain hysteresis across multi-stage jumps");
+
+        // Exercise the production integrator without a map, renderer or simulated game ticks.
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(GrowthAPI).Assembly.GetType("GrowthMass.NaturalState", true);
+        var advance = type.GetMethod("Advance", flags);
+        var config = new NaturalSettingsDef();
+        float Integrate(float nutrition, float activity, float start = 70, int days = 10)
+        {
+            var state = Activator.CreateInstance(type);
+            void Put(string name, float value) => type.GetField(name, flags).SetValue(state, value);
+            float Get(string name) => (float)type.GetField(name, flags).GetValue(state);
+            Put("kg", start);
+            Put("baseline", 60);
+            Put("anchor", 70);
+            for (int n = 0; n < days * 100; n++)
+            {
+                if (n % 50 == 0) Put("intake", Get("intake") + nutrition / 2);
+                advance.Invoke(state, new object[] { config, .01f, 1.6f, activity });
+            }
+            return Get("kg");
+        }
+        check(Integrate(2.6f, 1) > 70 && Integrate(1, 1) < 70, "surplus and deficit move in opposite directions");
+        check(Integrate(2, 1) > Integrate(2, 3), "activity increases expenditure");
+        check(Integrate(0, 1, 39) == config.minKg && Integrate(10, 1, 159) == config.maxKg,
+            "weight stays inside configured bounds");
+        check(Math.Abs(Integrate(1.728f, 1, 70, 60) - 70) < 1, "balanced intake remains near equilibrium");
+    }
+}
