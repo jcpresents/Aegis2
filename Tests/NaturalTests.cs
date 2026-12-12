@@ -34,18 +34,24 @@ static class NaturalTests
             float Get(string name) => (float)type.GetField(name, flags).GetValue(state);
             Put("kg", start);
             Put("baseline", 60);
-            Put("anchor", 70);
+            Put("anchor", start);
             for (int n = 0; n < days * 100; n++)
             {
                 if (n % 50 == 0) Put("intake", Get("intake") + nutrition / 2);
                 advance.Invoke(state, new object[] { config, .01f, 1.6f, activity });
+                float kg = Get("kg");
+                if (!(kg >= config.minKg && kg <= config.maxKg)) throw new Exception("Step outside natural bounds");
             }
             return Get("kg");
         }
+        check(Integrate(1.8f, 1, 70, 180) > 70 && Integrate(1.8f, 2.5f, 70, 180) < 70,
+            "long-term activity separates outcomes");
+        check(Math.Abs(Integrate(1.8f, 1, 70, 180) - Integrate(1.8f, 1, 70, 120)) < .5f,
+            "ordinary surplus stabilizes");
         check(Integrate(2.6f, 1) > 70 && Integrate(1, 1) < 70, "surplus and deficit move in opposite directions");
         check(Integrate(2, 1) > Integrate(2, 3), "activity increases expenditure");
         check(Integrate(0, 1, 39) == config.minKg && Integrate(10, 1, 159) == config.maxKg,
             "weight stays inside configured bounds");
-        check(Math.Abs(Integrate(1.728f, 1, 70, 60) - 70) < 1, "balanced intake remains near equilibrium");
+        check(Math.Abs(Integrate(1.6f * config.basalFactor, 1, 70, 60) - 70) < 1, "balanced intake remains near equilibrium");
     }
 }

@@ -19,15 +19,20 @@ class Program
     static int Main(string[] args)
     {
         string game = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
-        string har = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(game, "../../workshop/content/294100/839005762/1.7/Assemblies/AlienRace.dll"));
-        string harmony = Path.GetFullPath(args.Length > 2 ? args[2] : Path.Combine(game, "../../workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll"));
+        bool balance = args.Length > 1 && args[1] == "--balance";
+        string har = Path.GetFullPath(!balance && args.Length > 1 ? args[1] : Path.Combine(game, "../../workshop/content/294100/839005762/1.7/Assemblies/AlienRace.dll"));
+        string harmony = Path.GetFullPath(!balance && args.Length > 2 ? args[2] : Path.Combine(game, "../../workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll"));
         AssemblyLoadContext.Default.Resolving += (ctx, name) => {
             if (name.Name == "AlienRace") return ctx.LoadFromAssemblyPath(har);
             if (name.Name == "0Harmony") return ctx.LoadFromAssemblyPath(harmony);
             string file = Path.Combine(game, name.Name + ".dll");
             return File.Exists(file) ? ctx.LoadFromAssemblyPath(file) : null;
         };
-        try { Run(); return 0; }
+        try {
+            if (balance) Balance.Run(args[2]);
+            else Run();
+            return 0;
+        }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
     static void Check(bool ok, string name)

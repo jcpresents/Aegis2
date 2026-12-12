@@ -416,6 +416,8 @@ namespace GrowthMass
 
         private static IEnumerable<Command_Action> GrowthTools(Pawn __instance, GrowthSettingsDef s)
         {
+            yield return new Command_Action { defaultLabel = "Natural Growth…", defaultDesc = "Inspect and edit natural growth only.",
+                action = () => NaturalTools.Open(__instance) };
             yield return new Command_Action { defaultLabel = s.inspectorLabel, defaultDesc = s.inspectorDescription, action = () => {
                 var p = __instance; var b = GrowthAPI.GetBodyScale(p);
                 string report = string.Format(s.inspectorFormat, GrowthAPI.GetProfile(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetStage(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetMass(p), GrowthAPI.GetRealizedMass(p), GrowthAPI.GetMaxMass(p), b.x, b.y, GrowthAPI.GetHeadScale(p), GrowthAPI.GetAddedPhysicalMass(p), GrowthAPI.GetBodySizeFactor(p));

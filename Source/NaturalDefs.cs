@@ -36,8 +36,8 @@ public sealed class NaturalSettingsDef : Def
     public List<ActivityRule> activities = new();
     public float referenceKg = 60, minKg = 38, maxKg = 160;
     public int interval = 600;
-    public float variation = .1f, kgPerNutrition = .55f, basalFactor = 1.08f;
-    public float activityShare = .28f, digestionDays = .5f, equilibriumBand = 3, returnRate = .025f;
+    public float variation = .1f, kgPerNutrition = .55f, basalFactor = 1.04f;
+    public float activityShare = .26f, digestionDays = .5f, equilibriumBand = 2, returnRate = .04f;
     public float sleep = .5f, idle = 1, walking = 1.4f, combat = 3, exercise = 3.5f;
     public float walkChanceFactor = 1.5f;
     public string masterLabel, metabolismLabel, appearanceLabel, exerciseLabel, readoutLabel, readoutFormat;
@@ -67,6 +67,17 @@ public sealed class NaturalSettingsDef : Def
             || !(variation >= 0 && variation < 1) || !(activityShare >= 0 && activityShare <= 1)
             || !Nonnegative(equilibriumBand) || !Nonnegative(returnRate))
             yield return "Invalid metabolic constants.";
+        if (interval > 60000 || digestionDays * 60000 < interval || returnRate * interval > 60000)
+            yield return "Update interval exceeds a day or a digestion/equilibrium time constant.";
+        if (equilibriumBand >= maxKg - minKg)
+            yield return "Equilibrium band spans the entire weight range.";
+        if (populations.Count == 0 || populations.Take(populations.Count - 1).Any(x => x.sex == Gender.None && x.races.Count == 0))
+            yield return "Define populations and place any catch-all last. Earlier matches hide later entries.";
+        if (populations.Any(x => x.races.Any(r => r?.race?.Humanlike != true) ||
+            x.bands.Any(b => b.min < minKg || b.max > maxKg)))
+            yield return "Use humanlike races and keep starting bands within the weight bounds.";
+        if (activities.GroupBy(x => (x.job, x.workType)).Any(g => g.Count() > 1))
+            yield return "Duplicate activity rule. Only the first match is used.";
         if (populations.Any(x => x.eligible && (x.bands.Count == 0 || x.bands.Any(b =>
             !Positive(b.weight) || !Positive(b.min) || !Positive(b.max) || b.max < b.min))))
             yield return "Eligible populations require positive weighted ranges.";
@@ -108,6 +119,15 @@ public sealed class NaturalProfileDef : Def
     public override IEnumerable<string> ConfigErrors()
     {
         foreach (var error in base.ConfigErrors()) yield return error;
+        if (races.Any(x => x?.race?.Humanlike != true) || races.Distinct().Count() != races.Count)
+            yield return "Profile races must be distinct humanlike races.";
+        foreach (var curve in new[] { width, height, head })
+            if (curve != null && (curve.PointsCount == 0 || curve.Any(p => !float.IsFinite(p.x) || !float.IsFinite(p.y) || p.y <= 0)))
+                yield return "Scale curves need finite points and strictly positive scale.";
+        var ordered = stages.OrderBy(x => x.threshold).ToArray();
+        for (int i=1; i<ordered.Length; i++)
+            if (ordered[i].ExitThreshold <= ordered[i-1].threshold)
+                yield return "Exit thresholds must remain above the previous entry threshold to allow regression.";
         if (!float.IsFinite(weight) || weight < 0 || stages.Count == 0 ||
             stages.Any(x => x.stage == null || !float.IsFinite(x.threshold) || !float.IsFinite(x.ExitThreshold)
                 || x.ExitThreshold < 0 || x.ExitThreshold > x.threshold)

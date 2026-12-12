@@ -1,0 +1,164 @@
+using Verse;
+using RimWorld;
+using GrowthMass;
+using System;
+using System.IO;
+using System.Linq;
+using HarmonyLib;
+using static GrowthMass.GrowthAPI;
+public class GMRuntime : GameComponent {
+ static string PathOut => System.IO.Path.Combine(GenFilePaths.SaveDataFolderPath,"results.txt");
+ static void LogLine(string s) => File.AppendAllText(PathOut,s+"\n");
+ static void Check(bool ok,string s) { if(!ok) throw new Exception(s); LogLine("PASS "+s); }
+ static NaturalOptions opt => (NaturalOptions)AccessTools.Field(typeof(NaturalMod),"Options").GetValue(null);
+ static void Toggle(bool on) { opt.enabled=on; AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass.NaturalHooks"),"ReconcileAll").Invoke(null,null); }
+ static int id; static string body; static float saved, before; static bool loaded; static int round, second;
+ static BodyTypeDef initial, expected;
+ static object Call(string type,string method,params object[] args) =>
+    AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass."+type),method).Invoke(null,args);
+ static void Reconcile(Pawn p)=>Call("NaturalHooks","Reconcile",p);
+ static void Dev(Pawn p,string method,object arg)=>Call("NaturalTools",method,p,arg);
+ static void Reload(bool enabled){
+   GameDataSaveLoader.SaveGame("NaturalTest");
+   opt.enabled=enabled; round++; GameDataSaveLoader.LoadGame("NaturalTest");
+ }
+ const string provider="probe:external";
+ int phase, start;
+ public GMRuntime(Game g){}
+ public override void LoadedGame(){loaded=true; LogLine("Native LoadedGame");}
+ public override void GameComponentUpdate(){
+ if(phase<0 || Current.ProgramState!=ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting || Find.CurrentMap==null)return;
+ try {
+ var pawns=Find.CurrentMap.mapPawns.FreeColonistsSpawned;
+ if(pawns.Count==0)return;
+ Find.TickManager.CurTimeSpeed=TimeSpeed.Superfast;
+ int t=Find.TickManager.TicksGame;
+ var p=id==0?pawns.First(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human):pawns.First(x=>x.thingIDNumber==id);
+ if(phase==0){
+ start=t;phase=1; LogLine("start ticks "+t+" loaded="+loaded);
+ if(loaded){
+ phase=7;return;
+ }
+ id=p.thingIDNumber;body=p.story.bodyType.defName;
+ Check(!NaturalGrowthEnabled && pawns.All(x=>GetNaturalGrowth(x)==null),"disabled new game has no weights");
+ return;}
+ int elapsed=t-start;
+ if(phase==7 && elapsed>10){
+ if(round==1){
+ Check(!GetNaturalGrowth(p).HasValue || GetNaturalGrowth(p).Value.Baseline==60,"pre-feature save without state accepted");
+ phase=2;start=t;return;}
+ var other=pawns.First(x=>x.thingIDNumber==second);
+ if(round==2){
+ Check(!NaturalGrowthEnabled && other.story.bodyType==initial && GetEffectiveBodyMass(other)==60,"disabled before load restores underlying body and nominal mass");
+ Check(GetNaturalGrowth(other).HasValue && !other.GetInspectString().Contains("Natural weight"),"stored state suspended");
+ Check(p.story.bodyType==BodyTypeDefOf.Fat && GetMass(p)==500,"induced appearance survives disabled load");
+ phase=-1;Reload(true);return;}
+ Check(other.story.bodyType==expected,"enabled before load restores natural body");
+ var s=GetNaturalGrowth(p).Value;
+ Check(Math.Abs(saved-s.Kilograms)<.001f && s.Profile.defName=="GM_Standard" && s.Metabolism==1.13f && s.Stage.defName=="GM_NaturalHeavy","native reload retains weight/profile/rate/stage");
+ Check(GetIndependentMass(p)==40 && GetProviderMass(p,provider)==500,"both growth owners survive reload");
+ ReleaseProvider(p,provider);SetMassImmediate(p,0);
+ Check(p.story.bodyType==BodyTypeDefOf.Fat,"regression restores latest natural shape");
+ Toggle(false); Check(p.story.bodyType.defName==body && GetNaturalGrowth(p).Value.Kilograms==saved,"disable restores original and retains data");
+ Toggle(true);Check(p.story.bodyType==BodyTypeDefOf.Fat,"reactivation restores saved stage");
+ opt.metabolism=true; before=s.Kilograms;phase=6;return;
+ }
+ if(phase==1 && elapsed>650){
+ Check(!GetNaturalGrowth(p).HasValue,"disabled periodic update inert");
+ phase=-1;Reload(true);return;}
+ if(phase==2 && elapsed>700){
+ var s=GetNaturalGrowth(p).Value;
+ LogLine("migrated kg="+s.Kilograms+" nominal="+s.Baseline+" body="+body);
+ Check(p.story.bodyType.defName==body && s.Baseline==60 && GetCondition(p)==null,"midgame migration preserves body and creates no induced hediff");
+ Check(p.GetInspectString().Contains("Natural weight"),"inspect readout");
+ LogLine("Vanilla fed/day "+p.needs.food.FoodFallPerTickAssumingCategory(HungerCategory.Fed,true)*60000+" wants food "+p.RaceProps.FoodLevelPercentageWantEat+" hungry "+p.needs.food.PercentageThreshHungry+" max "+p.needs.food.MaxLevel);
+ var profile=DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard");
+ var helper=pawns.First(x=>x!=p && x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human);
+ second=helper.thingIDNumber;
+ Toggle(false); initial=helper.story.bodyType;Toggle(true);
+ SetNaturalProfile(helper,profile); SetNaturalWeight(helper,initial==BodyTypeDefOf.Fat?50:110);
+ expected=helper.story.bodyType;
+ Check(expected!=initial,"distinct saved shape");
+ opt.appearance=false;Reconcile(helper);
+ Check(helper.story.bodyType==initial && GetEffectiveBodyMass(helper)!=60,"appearance toggle independent of mass");
+ opt.appearance=true;Reconcile(helper);
+ var snapshot=GetNaturalGrowth(helper);var cell=helper.Position;var map=helper.Map;
+ helper.DeSpawn(DestroyMode.Vanish);opt.enabled=false;GenSpawn.Spawn(helper,cell,map);
+ Check(helper.story.bodyType==initial && GetNaturalGrowth(helper)==snapshot,"disabled return restores body without catchup");
+ Toggle(true);Check(helper.story.bodyType==expected && GetNaturalGrowth(helper)==snapshot,"return reuses state");
+ SetNaturalProfile(p,profile);
+ SetNaturalWeight(p,50);
+ p.story.bodyType=BodyTypeDefOf.Hulk; Reconcile(p); Toggle(false);
+ Check(p.story.bodyType==BodyTypeDefOf.Hulk,"external sprite edit respected");
+ p.story.bodyType=DefDatabase<BodyTypeDef>.GetNamed(body); Toggle(true);
+ SetNaturalProfile(p,profile);
+ float size=p.RaceProps.baseBodySize;var prev=GetNaturalGrowth(p).Value;
+ try{
+ p.RaceProps.baseBodySize=size*2;Reconcile(p);var bigger=GetNaturalGrowth(p).Value;
+ Check(bigger.Kilograms==prev.Kilograms*2 && bigger.Equilibrium==prev.Equilibrium*2 && bigger.Metabolism==prev.Metabolism && bigger.Profile==prev.Profile,"race size migration retains relative weight and traits");
+ }finally{p.RaceProps.baseBodySize=size;Reconcile(p);}
+ var child=PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist,Faction.OfPlayer);
+ long age=child.ageTracker.AgeBiologicalTicks;
+ child.ageTracker.AgeBiologicalTicks=7L*3600000;
+ Reconcile(child);
+ Check(child.DevelopmentalStage!=DevelopmentalStage.Adult && !((bool)(Call("NaturalState","Eligible",child))),"juvenile excluded");
+ child.ageTracker.AgeBiologicalTicks=age;Reconcile(child);
+ Check((bool)Call("NaturalState","Eligible",child),"adult eligible again");
+ SetNaturalWeight(p,50);
+ Check(p.story.bodyType==BodyTypeDefOf.Thin && GetEffectiveBodyMass(p)==50,"below baseline");
+ float m=p.GetStatValue(StatDefOf.Mass);
+ SetNaturalWeight(p,100);
+ Check(Math.Abs(p.GetStatValue(StatDefOf.Mass)-m-50)<.01,"Mass delta independent of gear");
+ SetNaturalWeight(p,93);Check(p.story.bodyType==BodyTypeDefOf.Fat,"descending hysteresis");
+ SetNaturalWeight(p,91);Check(p.story.bodyType!=BodyTypeDefOf.Fat,"exit threshold");
+ foreach(string race in new[]{"Avianmorph","Bovinemorph"}){
+ var a=PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer);
+ Check(GetNaturalGrowth(a).HasValue,"generated "+race);
+ SetNaturalProfile(a,profile); SetNaturalWeight(a,120);
+ Check((a.story.bodyType==BodyTypeDefOf.Fat)==(race=="Bovinemorph"),race+" supported body gate");
+ if(race=="Bovinemorph"){
+ var oldRace=a.def;var rate=GetNaturalGrowth(a).Value.Metabolism;
+ try{
+ a.def=ThingDef.Named("ATK_Avianmorph"); Reconcile(a);
+ Check(a.story.bodyType!=BodyTypeDefOf.Fat && rate==GetNaturalGrowth(a).Value.Metabolism,"HAR race switch rejects old sprite and keeps rate");
+ }finally{a.def=oldRace; Reconcile(a);}
+ }
+ }
+ var state=AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass.NaturalState"),"Get").Invoke(null,new object[]{p});
+ float Pool()=>(float)AccessTools.Field(state.GetType(),"intake").GetValue(Call("NaturalState","Get",p));
+ Dev(p,"AdjustReserve",1f); Check(Pool()>=1,"developer reserve addition");
+ Dev(p,"AdjustReserve",-20f);Check(Pool()==0,"developer reserve subtraction bounded");
+ Dev(p,"Simulate",1);Check(GetNaturalGrowth(p).Value.Kilograms<91,"developer simulation");
+ Dev(p,"Reset",true);Dev(p,"Reset",false);
+ Check(Pool()==0 && GetNaturalGrowth(p).HasValue,"reset and randomize");
+ Check(((string)Call("NaturalTools","Inspect",p)).Contains("equilibrium") && ((string)Call("NaturalTools","Population",map)).Contains("initialized"),"developer reports");
+ SetNaturalProfile(p,profile);SetNaturalWeight(p,91);
+ float old=Pool();
+ var meal=ThingMaker.MakeThing(ThingDef.Named("MealSimple"));
+ float amount=meal.Ingested(p,.9f);
+ Check(amount>0 && Math.Abs(Pool()-old-amount)<.001 && GetNaturalGrowth(p).Value.Kilograms==91,"single intake and no instant gain "+amount);
+ opt.metabolism=false;
+ SetProfile(p,"GM_Bulk");RegisterProvider(provider);SetMass(p,40);SetProviderMass(p,provider,500);
+ start=t;phase=3;return;}
+ if(phase==3 && elapsed>850){
+ Check(GetNaturalGrowth(p).Value.Kilograms==91,"paused metabolism holds weight");
+ Check(p.story.bodyType==BodyTypeDefOf.Fat && GetMass(p)==500,"provider transformation");
+ SetNaturalWeight(p,50); Check(p.story.bodyType==BodyTypeDefOf.Fat,"provider overrides natural thin");
+ ReleaseProvider(p,provider);SetMassImmediate(p,0);
+ Check(p.story.bodyType==BodyTypeDefOf.Thin,"provider release restores thin");
+ SetNaturalWeight(p,100,true);SetMetabolism(p,1.13f);SetMass(p,40);SetProviderMass(p,provider,500);
+ Toggle(false);Check(GetMass(p)==500 && GetIndependentMass(p)==40,"disable leaves both requests intact");Toggle(true);
+ Dev(p,"Reset",true);Check(GetMass(p)==500 && GetIndependentMass(p)==40,"developer reset preserves growth owners");
+ SetNaturalProfile(p,DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard"));SetNaturalWeight(p,100,true);SetMetabolism(p,1.13f);
+ saved=GetNaturalGrowth(p).Value.Kilograms; phase=4;start=t;return;}
+ if(phase==4 && elapsed>850){
+ phase=-1;LogLine("saving at "+t);Reload(false);return;}
+ if(phase==6 && elapsed>1800){
+ var s=GetNaturalGrowth(p).Value;
+ Check(s.Kilograms!=before && s.KgPerDay!=0,"normal ticks move weight and trend "+s.Kilograms+" "+s.KgPerDay);
+ foreach(var msg in Log.Messages.Where(m=>m.type==LogMessageType.Error)) LogLine("Error "+msg.text);
+ Check(!Log.Messages.Any(m=>m.type==LogMessageType.Error && m.text.Contains("GrowthMass")),"no GrowthMass log errors");
+ LogLine("COMPLETE ticks "+t);phase=-1;}
+ } catch(Exception e){phase=-1;LogLine("FAIL "+e);}
+ }
+}

@@ -51,7 +51,12 @@ internal sealed class NaturalState : IExposable
     internal NaturalProfileDef profile;
     internal GrowthStageDef stage;
     internal bool preserve;
-    private BodyTypeDef original, applied;
+    private BodyTypeDef original, applied, observed;
+    private string raceName;
+    private Gender? lastGender;
+    internal float recentIntake, recentCost;
+    internal BodyTypeDef Underlying(Pawn p) => original ??
+        (GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.UnderlyingBody ?? p.story?.bodyType;
     private static NaturalSettingsDef Config => NaturalSettingsDef.Current;
     internal NaturalSnapshot Snapshot => new(kg, baseline, anchor, rate, trend, profile, stage);
     internal float ReferenceWeight => kg * Config.referenceKg / baseline;
@@ -65,6 +70,10 @@ internal sealed class NaturalState : IExposable
 
     public void ExposeData()
     {
+        Scribe_Values.Look(ref raceName, "raceName");
+        Scribe_Values.Look(ref recentIntake, "recentIntake");
+        Scribe_Values.Look(ref recentCost, "recentCost");
+        Scribe_Defs.Look(ref observed, "observedBody");
         Scribe_Values.Look(ref kg, "kg");
         Scribe_Values.Look(ref anchor, "equilibrium");
         Scribe_Values.Look(ref baseline, "baseline");
@@ -80,8 +89,7 @@ internal sealed class NaturalState : IExposable
 
     internal static NaturalState Get(Pawn p) => p != null && States.TryGetValue(p, out var state) ? state : null;
     internal static NaturalState Active(Pawn p) => GrowthAPI.NaturalGrowthEnabled && Get(p) is { profile: not null } state
-        && !p.Dead && p.DevelopmentalStage == DevelopmentalStage.Adult && state.profile.Supports(p.def)
-        && Config.Population(p)?.eligible == true ? state : null;
+        && state.raceName == p.def.defName && state.profile.Supports(p.def) && Eligible(p) ? state : null;
     internal static NaturalState Visible(Pawn p) => NaturalMod.Options?.appearance == true ? Active(p) : null;
     internal static bool Eligible(Pawn p) => GrowthAPI.IsEligible(p) && !p.Dead && p.story != null
         && p.DevelopmentalStage == DevelopmentalStage.Adult && Config.Population(p)?.eligible == true;
@@ -91,23 +99,58 @@ internal sealed class NaturalState : IExposable
     internal static NaturalState Require(Pawn p) => Ensure(p)
         ?? throw new InvalidOperationException("Natural Growth requires an eligible living adult and enabled settings.");
 
-    internal static NaturalState Ensure(Pawn p, bool generated = false)
+    internal void Migrate(float nominal)
     {
-        if (!GrowthAPI.NaturalGrowthEnabled || !Eligible(p)) return null;
+        float ratio = baseline > 0 && float.IsFinite(baseline) ? nominal / baseline : 1;
+        baseline = nominal;
+        kg = Clamp(kg * ratio);
+        anchor = Clamp(anchor * ratio);
+        trend *= ratio;
+    }
+
+    internal static NaturalState Ensure(Pawn p, bool generated = false, int? seed = null)
+    {
         var state = Get(p);
-        if (state?.profile != null && state.profile.Supports(p.def) && state.baseline > 0) return state;
+        if (!GrowthAPI.NaturalGrowthEnabled || !Eligible(p))
+        {
+            state?.Suspend(p);
+            return null;
+        }
+        if (state != null)
+        {
+            float nominal = Baseline(p);
+            bool raceChanged = state.raceName != p.def.defName;
+            bool changed = raceChanged || nominal != state.baseline || state.lastGender != p.gender;
+            if (changed)
+            {
+                state.Migrate(nominal);
+                state.lastGender = p.gender;
+                state.raceName = p.def.defName;
+                if (raceChanged) state.observed = null;
+            }
+            if (state.profile?.Supports(p.def) == true)
+            {
+                if (changed) state.Refresh(p, true);
+                return state;
+            }
+        }
         var rules = Config.Population(p);
-        if (rules.bands.Count == 0) return null;
-        Rand.PushState(Gen.HashCombineInt(p.thingIDNumber, 173925));
+        if (rules.bands.Count == 0) { state?.Suspend(p); return null; }
+        Rand.PushState(seed ?? Gen.HashCombineInt(p.thingIDNumber, 173925));
         try
         {
             if (!DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x => x.Supports(p.def) && x.weight > 0)
-                .TryRandomElementByWeight(x => x.weight, out var selected)) return null;
+                .TryRandomElementByWeight(x => x.weight, out var selected))
+            {
+                state?.Suspend(p);
+                Log.WarningOnce("[Growth Mass] No selectable natural profile for " + p.def.defName, p.def.shortHash + 872034);
+                return null;
+            }
             if (state == null)
             {
                 float nominal = Baseline(p);
                 var band = rules.bands.RandomElementByWeight(x => x.weight);
-                state = new NaturalState { baseline = nominal, profile = selected,
+                state = new NaturalState { baseline = nominal, profile = selected, raceName = p.def.defName, lastGender = p.gender,
                     rate = Rand.Range(1 - Config.variation, 1 + Config.variation) };
                 float sample = Rand.Range(band.min, band.max);
                 if (!generated)
@@ -142,7 +185,7 @@ internal sealed class NaturalState : IExposable
             {
                 state.profile = selected;
                 state.stage = null;
-                state.baseline = Baseline(p);
+                state.preserve = false;
             }
             state.Refresh(p, true);
             return state;
@@ -182,17 +225,36 @@ internal sealed class NaturalState : IExposable
         }
     }
 
+    internal void Suspend(Pawn p)
+    {
+        if ((GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.OverridesBody == true) return;
+        if (applied != null) ApplyBody(p);
+    }
+
     internal void ReleaseBody(Pawn p)
     {
-        if (original != null && p.story?.bodyType == applied) p.story.bodyType = original;
-        original = applied = null;
+        if (original != null && p.story?.bodyType == applied)
+        {
+            // A race conversion can invalidate both saved sprites. Prefer a supported fallback.
+            var bodies = GrowthRaceRules.GetHarBodyTypes(p.def);
+            var rule = GrowthRaceRules.Get(p);
+            bool Allowed(BodyTypeDef b) => GrowthRaceRules.AllowsBodyType(p.def, rule, b, true);
+            p.story.bodyType = Allowed(original) ? original :
+                bodies?.FirstOrDefault(Allowed) ?? rule?.allowedBodyTypes.FirstOrDefault(Allowed) ?? original;
+        }
+        original = applied = observed = null;
     }
 
     internal void ApplyBody(Pawn p)
     {
         if (p.story == null) return;
         var current = p.story.bodyType;
-        if (applied != current) original = applied = null;
+        if ((applied ?? observed) is { } expected && current != expected)
+        {
+            // A later body writer owns the replacement until the next natural transition.
+            original = applied = null;
+            preserve = true;
+        }
         var target = !preserve && Visible(p) != null ? ResolveBody(p, stage) : null;
         if (target == null)
         {
@@ -203,12 +265,15 @@ internal sealed class NaturalState : IExposable
             original ??= current;
             p.story.bodyType = applied = target;
         }
-        if (current != p.story.bodyType) p.Drawer?.renderer?.SetAllGraphicsDirty();
+        observed = p.story.bodyType;
+        if (current != observed) p.Drawer?.renderer?.SetAllGraphicsDirty();
     }
 
     internal void Update(Pawn p, float days)
     {
         var food = p.needs?.food;
+        // Check live HAR lists and external sprite edits even while metabolism is paused.
+        if ((GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.OverridesBody != true) ApplyBody(p);
         if (food == null || !NaturalMod.Options.metabolism) return;
         float daily = food.FoodFallPerTickAssumingCategory(HungerCategory.Fed, true) * 60000;
         if (daily <= 0 || !float.IsFinite(daily)) return;
@@ -216,11 +281,20 @@ internal sealed class NaturalState : IExposable
         if (profile.Resolve(ReferenceWeight, stage) != stage) Refresh(p);
     }
 
+    internal void Ingest(float nutrition)
+    {
+        intake += nutrition;
+        recentIntake += nutrition;
+    }
+
     internal void Advance(NaturalSettingsDef c, float days, float daily, float activity)
     {
         float digested = intake * (1 - MathF.Exp(-days / c.digestionDays));
         intake -= digested;
         float cost = daily * c.basalFactor * rate * (1 + c.activityShare * (activity - 1));
+        float decay = MathF.Exp(-days);
+        recentIntake *= decay;
+        recentCost += (cost - recentCost) * (1 - decay);
         float scale = baseline / c.referenceKg;
         float deviation = kg - anchor;
         float correction = MathF.CopySign(Math.Max(0, Math.Abs(deviation) - c.equilibriumBand * scale), deviation);
@@ -228,7 +302,7 @@ internal sealed class NaturalState : IExposable
         float energy = (digested - cost * days) * c.kgPerNutrition;
         float delta = energy - Math.Max(-digested * c.kgPerNutrition, correction * c.returnRate * days);
         float next = Math.Clamp(kg + delta, c.minKg * scale, c.maxKg * scale);
-        trend += ((next - kg) / days - trend) * (1 - MathF.Exp(-days));
+        trend += ((next - kg) / days - trend) * (1 - decay);
         kg = next;
     }
 }

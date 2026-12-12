@@ -35,4 +35,46 @@ GetMass, GetRealizedMass, provider capacity and independent ownership keep their
 
 ## Saves and limits
 
-State is deep-scribed with each pawn under gmNaturalGrowth. New adults generated with the feature active use the full distribution. Existing adults initialize on a staggered map update or meal, sampling inside their current sprite's range where possible. Unmatched shapes stay until a stage change. Turning off restores owned sprites and suspends the saved pool, weight and profile. Off-map simulation pauses to avoid charging for meals that world simulation may never report. Weight is retained through travel. Custom feeding that bypasses Thing.Ingested is invisible. The baseline is captured at assignment. Live race conversions and changes to the reference weight need separate migration review.
+State is deep-scribed with each pawn under gmNaturalGrowth. New adults generated with the feature active use the full distribution. Existing adults initialize on a staggered map update or meal, sampling inside their current sprite's range where possible. Unmatched shapes stay until a stage change. Turning off restores owned sprites and suspends the saved pool, weight and profile. Off-map simulation pauses to avoid charging for meals that world simulation may never report. Weight is retained through travel. Custom feeding that bypasses Thing.Ingested is invisible. The load pass runs after provider registration. Returning pawns also reconcile at spawn. Neither path advances the metabolic clock. A saved body is released only while the pawn still wears the sprite GrowthMass applied. A different sprite is respected until a natural transition. Turning off appearance suspends shape and scaling while the mass adjustment continues. Turning off metabolism freezes the reserve and weight, including new food deposits. Turning off the master switch also removes natural mass contributions.
+
+Existing natural records are reused. Race size or mass changes rescale weight, equilibrium and trend by the new-to-old baseline ratio and apply current limits. A replacement profile is drawn only if the existing one is unavailable or incompatible. Metabolism and nutrition are retained. Each staggered update checks eligibility and live HAR body support, even when metabolism is paused. Juveniles wait for adulthood. Changing referenceKg in an established save reinterprets reference thresholds and limits, so review the consequences before doing so.
+
+## Tuning GM_Natural
+
+| XML field | Units and effect |
+| --- | --- |
+| referenceKg, minKg, maxKg | Reference kg. Raise the reference to reduce the absolute scale of configured weights for a given race. Bounds clamp both current and equilibrium weight. |
+| populations, bands | First matching race and sex rule. eligible=false excludes a group. Higher weight increases a band's relative frequency. Inside a band, min and max bound a uniform draw. |
+| NaturalProfileDef.weight, races | Relative chance among compatible profiles, independent of the weight draw. An empty race list is universal. |
+| threshold, exitThreshold | Reference kg. Wider gaps make reversals less frequent. An exit should sit above the preceding entry. |
+| interval | Ticks between samples, staggered by pawn. A day has 60,000 ticks. Smaller intervals catch shorter jobs at higher cost. Default 600. |
+| variation | Fractional spread of a uniform draw around 1. At 0.1 the range is 0.9 to 1.1. Higher individual rates burn more. |
+| basalFactor | Multiplier on vanilla fed food fall. Lowered from 1.08 to 1.04 to reduce losses during ordinary activity. |
+| activityShare | Fraction of the difference between the activity multiplier and 1 applied to cost. Lowered from 0.28 to 0.26 to moderate work costs and the sleep discount. |
+| activities, sleep, idle, walking, combat, exercise | Relative expenditure multipliers. The first matching job or work type wins after sleep and exercise. Combat is the aggressive mental state fallback. Explicit attack jobs have separate rules. |
+| walkChanceFactor | Relative weight of vanilla recreational walks when exercise is enabled. Larger values favor walks without scheduling them. |
+| digestionDays | Time constant in days. About 63% of an ingested amount leaves the reserve within one time constant. Larger values smooth meals and increase the initial lag. |
+| kgPerNutrition | Kg gained or lost per net unit of nutrition before correction. Larger values speed both directions. |
+| equilibriumBand | Half-width around the individual anchor in reference kg. Reduced from 3 to 2 to start correcting drift earlier. |
+| returnRate | Fraction per day of deviation outside the band removed before clamping. Raised from 0.025 to 0.04 to limit long-term drift. Upward correction is limited by digestion. |
+
+## Developer tools
+
+With developer mode enabled, select an adult and open the existing Growth Mass tools menu, then **Natural Growth…**. Inspection works on suspended records. The population summary uses initialized pawns on this map only. Trends are stored one-day exponential estimates, not forecasts. Recent nutrition and expenditure use the same decay period and start at zero for older saves.
+
+Enable the master setting to initialize or edit natural characteristics. Use the sliders for absolute or relative weight, rate, equilibrium and reserve. Reserve edits are not recorded as meals. Select a compatible profile or reconcile after editing definitions. Reset uses the pawn's deterministic generation seed and the current distributions. Randomize uses a new seed. Both replace only the natural record and clear its reserve and trend. Simulate spends the current reserve at the current activity and hunger rate for 1–60 days with no new meals. It changes the pawn's natural state without advancing the world.
+
+## Reproducing the balance matrix
+
+From the mod root after a Release build, run the following commands.
+
+```powershell
+dotnet run --project Tests/SmokeTests.csproj -- ../..
+dotnet run --project Tests/SmokeTests.csproj -- ../.. --balance .tmp/balance.csv
+```
+
+Use an existing output directory. The second command reads the shipped XML, calls the production integrator and writes 324 rows. It samples 15, 60 and 180 days for 50, 70 and 105 kg starts at the mean and both ends of the configured metabolic range. It models 8 hours asleep, 12 working and 4 idle. Research, Sow and Mine stand for the three work patterns. Starting reserves are empty.
+
+Scarce, reference and abundant give fixed daily totals of 1.1, 1.6 and 2.2 nutrition in two equal portions. The meals scenario instead depletes a unit food need every 150 ticks at 1.6 per day. At 30% it queues a 0.9 nutrition meal after a modeled 2,100-tick delay, waiting until awake. These are controlled scenarios. Actual eating depends on job priorities, food access, bed, traits and genes. The game hook uses the full nutrition returned by Thing.Ingested, even when the vanilla food bar caps out.
+
+Tests/LiveNatural.cs.txt is an opt-in test assembly source for a disposable installation only. It exercises native reloads, edits test pawns and changes test settings. Never compile it into the installed mod.

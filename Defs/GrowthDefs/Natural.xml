@@ -27,11 +27,11 @@
     <interval>600</interval>
     <variation>0.1</variation>
     <kgPerNutrition>0.55</kgPerNutrition>
-    <basalFactor>1.08</basalFactor>
-    <activityShare>0.28</activityShare>
+    <basalFactor>1.04</basalFactor>
+    <activityShare>0.26</activityShare>
     <digestionDays>0.5</digestionDays>
-    <equilibriumBand>3</equilibriumBand>
-    <returnRate>0.025</returnRate>
+    <equilibriumBand>2</equilibriumBand>
+    <returnRate>0.04</returnRate>
     <sleep>0.5</sleep>
     <idle>1</idle>
     <walking>1.4</walking>

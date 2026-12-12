@@ -52,6 +52,7 @@ internal static class NaturalHooks
             h.Patch(AccessTools.Method(type, name), postfix: new HarmonyMethod(typeof(NaturalHooks), hook));
         After(typeof(Pawn), "ExposeData", nameof(Save));
         After(typeof(Pawn), "TickInterval", nameof(Tick));
+        After(typeof(Pawn), "SpawnSetup", nameof(Returned));
         After(typeof(PawnGenerator), "GenerateNewPawnInternal", nameof(Generated));
         After(typeof(Thing), "Ingested", nameof(Eat));
         After(typeof(Pawn), "GetInspectString", nameof(Inspect));
@@ -67,6 +68,12 @@ internal static class NaturalHooks
             NaturalState.States.AddOrUpdate(__instance, state);
     }
 
+    private static void Returned(Pawn __instance)
+    {
+        // Native load also runs a one-shot reconciliation after provider registration.
+        if (Scribe.mode == LoadSaveMode.Inactive) Reconcile(__instance);
+    }
+
     internal static void ReconcileAll()
     {
         foreach (var p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead)
@@ -78,11 +85,7 @@ internal static class NaturalHooks
         var state = NaturalState.Get(p);
         if (state == null) return;
         if (NaturalState.Ensure(p) != null) state.Refresh(p, true);
-        else if ((GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.OverridesBody != true)
-        {
-            state.ApplyBody(p);
-            p.Drawer?.renderer?.SetAllGraphicsDirty();
-        }
+        else p.Drawer?.renderer?.SetAllGraphicsDirty();
     }
 
     private static void Generated(Pawn __result)
@@ -92,7 +95,7 @@ internal static class NaturalHooks
 
     private static void Tick(Pawn __instance, int __0)
     {
-        if (!GrowthAPI.NaturalGrowthEnabled || !__instance.Spawned || !__instance.RaceProps.Humanlike) return;
+        if (!GrowthAPI.NaturalGrowthEnabled || !__instance.Spawned || (!__instance.RaceProps.Humanlike && NaturalState.Get(__instance) == null)) return;
         int interval = System.Math.Max(1, NaturalSettingsDef.Current.interval);
         if (__instance.IsHashIntervalTick(interval, __0))
             NaturalState.Ensure(__instance)?.Update(__instance, interval / 60000f);
@@ -102,7 +105,7 @@ internal static class NaturalHooks
     {
         if (GrowthAPI.NaturalGrowthEnabled && NaturalMod.Options.metabolism && __0?.Spawned == true
             && __result > 0 && float.IsFinite(__result) && NaturalState.Ensure(__0) is { } state)
-            state.intake += __result;
+            state.Ingest(__result);
     }
 
     private static void Walk(JoyGiver __instance, Pawn __0, ref float __result)
