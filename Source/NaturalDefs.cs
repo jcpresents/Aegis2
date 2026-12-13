@@ -95,6 +95,16 @@ public sealed class NaturalProfileDef : Def
     public List<ThingDef> races = new();
     public List<GrowthCheckpoint> stages = new();
     public SimpleCurve width, height, head;
+    // Use a name so a missing optional DLC never produces a cross-reference error.
+    public string bodyGene;
+    public bool requireGene, retired;
+    public bool SupportsPawn(Pawn pawn)
+    {
+        if (retired || pawn == null || !Supports(pawn.def)) return false;
+        if (bodyGene == null) return true;
+        var gene = ModsConfig.BiotechActive ? DefDatabase<GeneDef>.GetNamedSilentFail(bodyGene) : null;
+        return (gene != null && pawn.genes?.HasActiveGene(gene) == true) == requireGene;
+    }
     public bool Supports(ThingDef race) => races.Count == 0 || races.Contains(race);
     public GrowthStageDef Resolve(float kg, GrowthStageDef previous = null)
     {

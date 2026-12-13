@@ -77,6 +77,12 @@
     <bodyType>Fat</bodyType>
   </GrowthMass.GrowthStageDef>
 
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalHulk</defName>
+    <label>hulking</label>
+    <bodyType>Hulk</bodyType>
+  </GrowthMass.GrowthStageDef>
+
   <GrowthMass.NaturalProfileDef Name="GM_NaturalBase" Abstract="True">
     <width><points><li>(38, 0.92)</li><li>(68, 1)</li><li>(160, 1.22)</li></points></width>
     <height><points><li>(38, 0.99)</li><li>(68, 1)</li><li>(160, 1.02)</li></points></height>
@@ -86,7 +92,9 @@
     <defName>GM_Slender</defName>
     <label>Slender</label>
     <description>Regular from 60 kg and heavy from 110 kg at the reference size.</description>
-    <weight>25</weight>
+    <!-- Kept for Scribe references in older saves. -->
+    <retired>true</retired>
+    <weight>0</weight>
     <stages>
       <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
       <li><threshold>60</threshold><exitThreshold>57</exitThreshold><stage>GM_NaturalRegular</stage></li>
@@ -97,7 +105,9 @@
     <defName>GM_Standard</defName>
     <label>Standard</label>
     <description>Regular from 65 kg and heavy from 95 kg at the reference size.</description>
-    <weight>55</weight>
+    <bodyGene>Body_Hulk</bodyGene>
+    <requireGene>false</requireGene>
+    <weight>1</weight>
     <stages>
       <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
       <li><threshold>65</threshold><exitThreshold>62</exitThreshold><stage>GM_NaturalRegular</stage></li>
@@ -108,11 +118,25 @@
     <defName>GM_Stocky</defName>
     <label>Stocky</label>
     <description>Regular from 70 kg and heavy from 85 kg at the reference size.</description>
-    <weight>20</weight>
+    <retired>true</retired>
+    <weight>0</weight>
     <stages>
       <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
       <li><threshold>70</threshold><exitThreshold>67</exitThreshold><stage>GM_NaturalRegular</stage></li>
       <li><threshold>85</threshold><exitThreshold>82</exitThreshold><stage>GM_NaturalHeavy</stage></li>
+    </stages>
+  </GrowthMass.NaturalProfileDef>
+  <GrowthMass.NaturalProfileDef ParentName="GM_NaturalBase">
+    <defName>GM_HulkBuild</defName>
+    <label>Hulk</label>
+    <description>Regular from 65 kg and hulking from 95 kg at the reference size.</description>
+    <bodyGene>Body_Hulk</bodyGene>
+    <requireGene>true</requireGene>
+    <weight>1</weight>
+    <stages>
+      <li><threshold>0</threshold><exitThreshold>0</exitThreshold><stage>GM_NaturalThin</stage></li>
+      <li><threshold>65</threshold><exitThreshold>62</exitThreshold><stage>GM_NaturalRegular</stage></li>
+      <li><threshold>95</threshold><exitThreshold>92</exitThreshold><stage>GM_NaturalHulk</stage></li>
     </stages>
   </GrowthMass.NaturalProfileDef>
 </Defs>

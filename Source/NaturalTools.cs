@@ -37,7 +37,7 @@ internal static class NaturalTools
             Slider("Change nutrition reserve", -(int)Math.Ceiling(s.intake*100), 1000, 0,
                 n => AdjustReserve(p,n/100f), .01f);
             Add("Select profile", () => Find.WindowStack.Add(new FloatMenu(
-                DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x=>x.Supports(p.def))
+                DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x=>x.SupportsPawn(p))
                 .Select(x=>new FloatMenuOption(x.LabelCap.ToString(),()=>GrowthAPI.SetNaturalProfile(p,x))).ToList())));
             Add("Reconcile appearance", () => NaturalHooks.Reconcile(p));
             Add("Randomize natural characteristics", () => Reset(p,true));

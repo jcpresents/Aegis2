@@ -33,7 +33,7 @@ public static partial class GrowthAPI
 
     public static void SetNaturalProfile(Pawn p, NaturalProfileDef profile)
     {
-        if (profile == null || !profile.Supports(p?.def)) throw new ArgumentException(nameof(profile));
+        if (profile == null || !profile.SupportsPawn(p)) throw new ArgumentException(nameof(profile));
         var state = NaturalState.Require(p);
         state.profile = profile;
         state.stage = null;
@@ -128,7 +128,7 @@ internal sealed class NaturalState : IExposable
                 state.raceName = p.def.defName;
                 if (raceChanged) state.observed = null;
             }
-            if (state.profile?.Supports(p.def) == true)
+            if (state.profile?.SupportsPawn(p) == true)
             {
                 if (changed) state.Refresh(p, true);
                 return state;
@@ -139,7 +139,7 @@ internal sealed class NaturalState : IExposable
         Rand.PushState(seed ?? Gen.HashCombineInt(p.thingIDNumber, 173925));
         try
         {
-            if (!DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x => x.Supports(p.def) && x.weight > 0)
+            if (!DefDatabase<NaturalProfileDef>.AllDefsListForReading.Where(x => x.SupportsPawn(p) && x.weight > 0)
                 .TryRandomElementByWeight(x => x.weight, out var selected))
             {
                 state?.Suspend(p);
@@ -159,6 +159,10 @@ internal sealed class NaturalState : IExposable
                     var body = (GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.UnderlyingBody ?? p.story.bodyType;
                     var ordered = selected.stages.OrderBy(x => x.threshold).ToArray();
                     int index = Array.FindIndex(ordered, x => ResolveBody(p, x.stage) == body);
+                    // Both vanilla heavy sprites represent the same weight band.
+                    if (index < 0 && (body == BodyTypeDefOf.Fat || body == BodyTypeDefOf.Hulk))
+                        index = Array.FindIndex(ordered, x => x.stage.bodyType == BodyTypeDefOf.Fat ||
+                            x.stage.bodyType == BodyTypeDefOf.Hulk);
                     if (index < 0) state.preserve = true;
                     else
                     {
@@ -183,9 +187,15 @@ internal sealed class NaturalState : IExposable
             }
             else
             {
+                // Keep the current side of a hysteresis boundary when only the sprite changes.
+                var previous = state.profile?.stages.Find(x => x.stage == state.stage);
+                state.stage = previous == null ? null : selected.stages.Find(x =>
+                    x.threshold == previous.threshold && x.ExitThreshold == previous.ExitThreshold)?.stage;
                 state.profile = selected;
-                state.stage = null;
                 state.preserve = false;
+                // Biotech may already have written a new underlying sprite during gene changes.
+                if (state.applied != p.story.bodyType) state.original = state.applied = null;
+                state.observed = null;
             }
             state.Refresh(p, true);
             return state;

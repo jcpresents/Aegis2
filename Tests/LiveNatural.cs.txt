@@ -54,6 +54,33 @@ public class GMRuntime : GameComponent {
  Check(p.story.bodyType==BodyTypeDefOf.Fat && GetMass(p)==500,"induced appearance survives disabled load");
  phase=-1;Reload(true);return;}
  Check(other.story.bodyType==expected,"enabled before load restores natural body");
+ var standard=DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard");
+ var hulk=DefDatabase<NaturalProfileDef>.GetNamed("GM_HulkBuild");
+ SetNaturalWeight(other,100);
+ Check(standard.SupportsPawn(other) && !hulk.SupportsPawn(other) && other.story.bodyType==BodyTypeDefOf.Fat,"default heavy is Fat");
+ if(ModsConfig.BiotechActive){
+ var gene=other.genes.AddGene(DefDatabase<GeneDef>.GetNamed("Body_Hulk"),true);
+ Reconcile(other);
+ Check(GetNaturalGrowth(other).Value.Profile==hulk && other.story.bodyType==BodyTypeDefOf.Hulk,"active Body_Hulk replaces Fat");
+ SetNaturalWeight(other,50);Check(other.story.bodyType==BodyTypeDefOf.Thin,"Hulk path thin");
+ SetNaturalWeight(other,75);Check(other.story.bodyType==(other.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male),"Hulk path normal");
+ SetNaturalWeight(other,95);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk at 95");
+ SetNaturalWeight(other,93);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk holds at 93");
+ SetProfile(other,"GM_Bulk");SetMassImmediate(other,450);
+ Check(other.story.bodyType==BodyTypeDefOf.Fat,"induced Fat supersedes natural Hulk");
+ SetMassImmediate(other,0);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"natural Hulk restored");
+ var snapshotBefore=GetNaturalGrowth(other).Value;
+ other.genes.RemoveGene(gene);Reconcile(other);
+ var after=GetNaturalGrowth(other).Value;
+ Check(after.Profile==standard && other.story.bodyType==BodyTypeDefOf.Fat && after.Kilograms==snapshotBefore.Kilograms &&
+ after.Equilibrium==snapshotBefore.Equilibrium && after.Metabolism==snapshotBefore.Metabolism,"gene removal preserves physiology and heavy band");
+ }
+ var record=Call("NaturalState","Get",other);
+ foreach(string legacy in new[]{"GM_Stocky","GM_Slender"}){
+ AccessTools.Field(record.GetType(),"profile").SetValue(record,DefDatabase<NaturalProfileDef>.GetNamed(legacy));
+ Reconcile(other);
+ Check(GetNaturalGrowth(other).Value.Profile==standard,"migrated "+legacy);
+ }
  var s=GetNaturalGrowth(p).Value;
  Check(Math.Abs(saved-s.Kilograms)<.001f && s.Profile.defName=="GM_Standard" && s.Metabolism==1.13f && s.Stage.defName=="GM_NaturalHeavy","native reload retains weight/profile/rate/stage");
  Check(GetIndependentMass(p)==40 && GetProviderMass(p,provider)==500,"both growth owners survive reload");
@@ -69,7 +96,7 @@ public class GMRuntime : GameComponent {
  if(phase==2 && elapsed>700){
  var s=GetNaturalGrowth(p).Value;
  LogLine("migrated kg="+s.Kilograms+" nominal="+s.Baseline+" body="+body);
- Check(p.story.bodyType.defName==body && s.Baseline==60 && GetCondition(p)==null,"midgame migration preserves body and creates no induced hediff");
+ Check((p.story.bodyType.defName==body || (body=="Hulk" && p.story.bodyType==BodyTypeDefOf.Fat)) && s.Baseline==60 && GetCondition(p)==null,"midgame migration preserves body and creates no induced hediff");
  Check(p.GetInspectString().Contains("Natural weight"),"inspect readout");
  LogLine("Vanilla fed/day "+p.needs.food.FoodFallPerTickAssumingCategory(HungerCategory.Fed,true)*60000+" wants food "+p.RaceProps.FoodLevelPercentageWantEat+" hungry "+p.needs.food.PercentageThreshHungry+" max "+p.needs.food.MaxLevel);
  var profile=DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard");
@@ -97,6 +124,7 @@ public class GMRuntime : GameComponent {
  p.RaceProps.baseBodySize=size*2;Reconcile(p);var bigger=GetNaturalGrowth(p).Value;
  Check(bigger.Kilograms==prev.Kilograms*2 && bigger.Equilibrium==prev.Equilibrium*2 && bigger.Metabolism==prev.Metabolism && bigger.Profile==prev.Profile,"race size migration retains relative weight and traits");
  }finally{p.RaceProps.baseBodySize=size;Reconcile(p);}
+ if(ModsConfig.BiotechActive){
  var child=PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist,Faction.OfPlayer);
  long age=child.ageTracker.AgeBiologicalTicks;
  child.ageTracker.AgeBiologicalTicks=7L*3600000;
@@ -104,6 +132,7 @@ public class GMRuntime : GameComponent {
  Check(child.DevelopmentalStage!=DevelopmentalStage.Adult && !((bool)(Call("NaturalState","Eligible",child))),"juvenile excluded");
  child.ageTracker.AgeBiologicalTicks=age;Reconcile(child);
  Check((bool)Call("NaturalState","Eligible",child),"adult eligible again");
+ }
  SetNaturalWeight(p,50);
  Check(p.story.bodyType==BodyTypeDefOf.Thin && GetEffectiveBodyMass(p)==50,"below baseline");
  float m=p.GetStatValue(StatDefOf.Mass);
