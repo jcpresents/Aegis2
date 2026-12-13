@@ -9,7 +9,7 @@ Enable **Natural Growth** in Growth Mass settings. It starts off. Appearance, me
 | No active Body_Hulk, including games without Biotech | Standard (GM_Standard) | Thin | Male or Female | Fat |
 | Body_Hulk active, including alongside other body genes | Hulk (GM_HulkBuild) | Thin | Male or Female | Hulk |
 
-These entry weights are for a 60 kg baseline. The top stage lasts until weight falls below 92 kg, and normal lasts until below 62 kg. Both profiles use the same curves and metabolism. HAR still checks available sprites. Induced Titan, Bulk and Hybrid keep their own rules.
+These entry weights are for a 60 kg baseline. The top stage lasts until weight falls below 92 kg, and normal lasts until below 62 kg. Both profiles use the same curves and metabolism. HAR still checks available sprites. The natural profile also supplies the visible sprite during induced growth.
 
 Natural Growth checks genes at initialization, on reconciliation and on staggered updates, even with metabolism paused. Gene changes keep the saved weight, equilibrium, rate and reserves. Existing Slender and Stocky references are retained for loading only. When enabled, these migrate to the applicable profile and its Standard thresholds, which can change appearance.
 
@@ -42,7 +42,19 @@ The single Thing.Ingested result adds nutrition to a saved pool. Every interval 
 - GetEffectiveBodyMass(pawn) returns nominal or active natural weight plus realized added physical growth. This excludes inventory, injuries and other stat adjustments. The game's Mass stat receives only the natural difference from baseline before the existing induced modifiers.
 - SetNaturalWeight(pawn, kg, resetEquilibrium = false) clamps to racial bounds. SetMetabolism(pawn, factor) accepts finite positive factors. SetNaturalProfile(pawn, profile) checks race and gene eligibility and resets stage hysteresis. Call setters on the game thread with an eligible living adult and the feature enabled. They initialize as needed and throw for invalid inputs or unavailable simulation.
 
-GetMass, GetRealizedMass, provider capacity and independent ownership keep their existing meanings. Induced scaling takes priority while realized growth is positive. A resolved induced sprite temporarily owns the body. When released, the current natural stage resumes.
+GetMass, GetRealizedMass, provider capacity and independent ownership keep their existing meanings. Natural width, height and head scale are multiplied by the corresponding induced visual factors. The existing GetBodyScale and GetHeadScale APIs still report induced factors. The growth inspector shows combined values. Physical mass, BodySize and movement curves are unchanged.
+
+## Induced checkpoints
+
+Titan keeps the natural sprite. Bulk advances one visible step at 35% realized growth and two at 70%, dropping back below 65% and 30%. Hybrid advances at 30% and 65%, dropping back below 60% and 25%. The percentages use the current induced limit.
+
+| Current natural stage | First checkpoint | Second checkpoint |
+| --- | --- | --- |
+| Thin | Normal | Fat or Hulk |
+| Normal | Fat or Hulk | Fat or Hulk |
+| Fat or Hulk | Same | Same |
+
+The top sprite comes from the pawn's natural profile. The steps are relative to the current natural stage, so weight or gene changes can change appearance during growth. Induced mass never enters the natural weight calculation. With Natural Growth or appearance off, these checkpoints preserve the underlying sprite. HAR still gates the projected body. The underlying saved stage and its hysteresis are untouched. Old saves retain the same induced stage identifiers.
 
 ## Saves and limits
 

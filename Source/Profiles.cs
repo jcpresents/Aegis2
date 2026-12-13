@@ -91,6 +91,8 @@ namespace GrowthMass
     public sealed class GrowthStageDef : Def
     {
         public BodyTypeDef bodyType, maleBodyType, femaleBodyType;
+        // Positive values advance the visible natural sprite without modifying saved weight or stage.
+        public int naturalStageSteps;
         public float bodyScale = 1f, headScale = 1f, bodySizeMultiplier = 1f;
         public Vector2 headOffset;
         public float physicalMassFactor = 1f;

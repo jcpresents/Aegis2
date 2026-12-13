@@ -95,6 +95,13 @@ namespace GrowthMass
         internal static BodyTypeDef Resolve(Pawn pawn, GrowthProfileDef profile, GrowthStageDef stage)
         {
             if (pawn?.story == null || stage == null) return null;
+            if (stage.naturalStageSteps > 0)
+            {
+                var natural = NaturalState.Visible(pawn);
+                if (natural == null) return null;
+                var display = natural.profile.DisplayStage(natural.stage, stage.naturalStageSteps);
+                return NaturalState.ResolveBody(pawn, display);
+            }
             var settings = GrowthSettingsDef.Current;
             if (!AllowsDevelopment(pawn.DevelopmentalStage, settings.adultBodyChangesOnly)) return null;
             var rule = Get(pawn);

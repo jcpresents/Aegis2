@@ -22,6 +22,10 @@ static class NaturalTests
             && profile.Resolve(91, heavy) == regular && profile.Resolve(61, heavy) == slim,
             "natural checkpoints use kg and retain hysteresis across multi-stage jumps");
 
+        check(profile.DisplayStage(slim,1)==regular && profile.DisplayStage(slim,2)==heavy &&
+            profile.DisplayStage(regular,1)==heavy && profile.DisplayStage(heavy,2)==heavy &&
+            profile.DisplayStage(slim,0)==slim, "display steps use natural threshold order and cap at the last stage");
+
         // Exercise the production integrator without a map, renderer or simulated game ticks.
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(GrowthAPI).Assembly.GetType("GrowthMass.NaturalState", true);

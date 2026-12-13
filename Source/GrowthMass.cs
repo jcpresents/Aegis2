@@ -355,21 +355,31 @@ namespace GrowthMass
             return false;
         }
         // Root-only scaling avoids multiplying descendants repeatedly. Preserve vertical layer depth.
+        internal static Vector2 CombinedBodyScale(Pawn pawn, NaturalState natural)
+        {
+            var scale = GrowthAPI.GetBodyScale(pawn);
+            if (natural == null) return scale;
+            var basis = natural.BodyScale;
+            return new Vector2(scale.x * basis.x, scale.y * basis.y);
+        }
         public static void RootTransform(PawnRenderNode __instance, PawnDrawParms __0, ref Vector3 __4, ref Vector3 __1, ref Vector3 __2)
         {
             var parent = ParentField != null ? ParentField.GetValue(__instance) : ParentProperty.GetValue(__instance, null);
             var pawn = PawnField.GetValue(__0) as Pawn;
             bool induced = GrowthAPI.GetRealizedMass(pawn) > 0f;
-            var natural = induced ? null : NaturalState.Visible(pawn);
+            var natural = NaturalState.Visible(pawn);
             if (!induced && natural == null) return;
-            var scale = induced ? GrowthAPI.GetBodyScale(pawn) : natural.BodyScale;
+            if (parent != null && !IsHeadNode(__instance)) return;
+            var scale = induced ? CombinedBodyScale(pawn, natural) : natural.BodyScale;
             if (parent == null) { __4.x *= scale.x; __4.z *= scale.y; }
-            else if (IsHeadNode(__instance) && GrowthRaceRules.Get(pawn)?.inheritBodyScaleForHead != true)
+            else if (GrowthRaceRules.Get(pawn)?.inheritBodyScaleForHead != true)
             {
-                var offset = induced ? GrowthAPI.GetHeadOffset(pawn) : natural.stage?.headOffset ?? Vector2.zero;
+                var offset = natural?.stage?.headOffset ?? Vector2.zero;
+                if (induced) offset += GrowthAPI.GetHeadOffset(pawn);
                 if (FirstVectorIsOffset) { __1.x += offset.x; __1.z += offset.y; }
                 else { __2.x += offset.x; __2.z += offset.y; }
-                float head = induced ? GrowthAPI.GetHeadScale(pawn) : natural.HeadScale;
+                float head = natural?.HeadScale ?? 1f;
+                if (induced) head *= GrowthAPI.GetHeadScale(pawn);
                 __4.x *= head / scale.x; __4.z *= head / scale.y;
             }
         }
@@ -419,11 +429,14 @@ namespace GrowthMass
             yield return new Command_Action { defaultLabel = "Natural Growth…", defaultDesc = "Inspect and edit natural growth only.",
                 action = () => NaturalTools.Open(__instance) };
             yield return new Command_Action { defaultLabel = s.inspectorLabel, defaultDesc = s.inspectorDescription, action = () => {
-                var p = __instance; var b = GrowthAPI.GetBodyScale(p);
-                string report = string.Format(s.inspectorFormat, GrowthAPI.GetProfile(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetStage(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetMass(p), GrowthAPI.GetRealizedMass(p), GrowthAPI.GetMaxMass(p), b.x, b.y, GrowthAPI.GetHeadScale(p), GrowthAPI.GetAddedPhysicalMass(p), GrowthAPI.GetBodySizeFactor(p));
+                var p = __instance; var natural = NaturalState.Visible(p);
+                var b = CombinedBodyScale(p, natural);
+                string report = string.Format(s.inspectorFormat, GrowthAPI.GetProfile(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetStage(p)?.LabelCap.ToString() ?? s.noneLabel, GrowthAPI.GetMass(p), GrowthAPI.GetRealizedMass(p), GrowthAPI.GetMaxMass(p), b.x, b.y, GrowthAPI.GetHeadScale(p) * (natural?.HeadScale ?? 1f), GrowthAPI.GetAddedPhysicalMass(p), GrowthAPI.GetBodySizeFactor(p));
                 var stage = GrowthAPI.GetStage(p);
                 var rule = GrowthAPI.GetRaceRule(p);
-                var requested = stage?.ResolveBody(p);
+                var requested = stage?.naturalStageSteps > 0
+                    ? natural?.profile.DisplayStage(natural.stage, stage.naturalStageSteps)?.ResolveBody(p)
+                    : stage?.ResolveBody(p);
                 var resolved = GrowthAPI.GetRealizedMass(p) > 0f ? GrowthAPI.ResolveBodyType(p, GrowthAPI.GetProfile(p), stage) : null;
                 report += " | " + string.Format(s.raceInspectorFormat, p.def.defName, rule?.defName ?? s.noneLabel,
                     p.story?.bodyType?.defName ?? s.noneLabel, requested?.defName ?? s.preserveBodyLabel, resolved?.defName ?? s.preserveBodyLabel,

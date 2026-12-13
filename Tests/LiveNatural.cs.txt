@@ -51,7 +51,7 @@ public class GMRuntime : GameComponent {
  if(round==2){
  Check(!NaturalGrowthEnabled && other.story.bodyType==initial && GetEffectiveBodyMass(other)==60,"disabled before load restores underlying body and nominal mass");
  Check(GetNaturalGrowth(other).HasValue && !other.GetInspectString().Contains("Natural weight"),"stored state suspended");
- Check(p.story.bodyType==BodyTypeDefOf.Fat && GetMass(p)==500,"induced appearance survives disabled load");
+ Check(p.story.bodyType.defName==body && GetMass(p)==500,"disabled load keeps mass and restores underlying sprite");
  phase=-1;Reload(true);return;}
  Check(other.story.bodyType==expected,"enabled before load restores natural body");
  var standard=DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard");
@@ -67,7 +67,10 @@ public class GMRuntime : GameComponent {
  SetNaturalWeight(other,95);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk at 95");
  SetNaturalWeight(other,93);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk holds at 93");
  SetProfile(other,"GM_Bulk");SetMassImmediate(other,450);
- Check(other.story.bodyType==BodyTypeDefOf.Fat,"induced Fat supersedes natural Hulk");
+ Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Bulk never replaces natural Hulk with Fat");
+ SetNaturalWeight(other,75);
+ Check(other.story.bodyType==BodyTypeDefOf.Hulk && GetNaturalGrowth(other).Value.Stage.defName=="GM_NaturalRegular","regular advances to Hulk without changing natural stage");
+ SetNaturalWeight(other,95); SetNaturalWeight(other,93);
  SetMassImmediate(other,0);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"natural Hulk restored");
  var snapshotBefore=GetNaturalGrowth(other).Value;
  other.genes.RemoveGene(gene);Reconcile(other);
@@ -159,11 +162,12 @@ public class GMRuntime : GameComponent {
  Native(BodyTypeDefOf.Fat);
  foreach(var induced in new[]{"GM_Bulk","GM_Hybrid"}){
  SetProfile(a,induced);
- SetMassImmediate(a,GetMaxMass(a)*.8f);
- Native(BodyTypeDefOf.Hulk);
- SetMassImmediate(a,GetMaxMass(a)*.45f);
- Native(BodyTypeDefOf.Fat);
  SetNaturalWeight(a,50);
+ SetMassImmediate(a,GetMaxMass(a)*.8f);
+ Native(BodyTypeDefOf.Fat);
+ SetMassImmediate(a,GetMaxMass(a)*.45f);
+ Native(a.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male);
+ Check(GetNaturalGrowth(a).Value.Stage.defName=="GM_NaturalThin",race+" natural Thin retained");
  SetMassImmediate(a,0); Native(BodyTypeDefOf.Thin);
  SetNaturalWeight(a,120);
  }
@@ -189,12 +193,32 @@ public class GMRuntime : GameComponent {
  float amount=meal.Ingested(p,.9f);
  Check(amount>0 && Math.Abs(Pool()-old-amount)<.001 && GetNaturalGrowth(p).Value.Kilograms==91,"single intake and no instant gain "+amount);
  opt.metabolism=false;
+ SetNaturalWeight(p,50); SetProfile(p,"GM_Titan");SetMassImmediate(p,500);
+ var scale=(UnityEngine.Vector2)Call("Patches","CombinedBodyScale",p,Call("NaturalState","Get",p));
+ Check(p.story.bodyType==BodyTypeDefOf.Thin && Math.Abs(scale.x-1.904f)<.001f && Math.Abs(scale.y-1.988f)<.001f,"Titan compounds natural proportions");
+ Check(GetBodySizeFactor(p)==2.5f && GetEffectiveBodyMass(p)==550,"physical effects retained");
+ SetMassImmediate(p,0);
+ foreach(var name in new[]{"GM_Bulk","GM_Hybrid"}){
+ SetProfile(p,name);
+ int entry=name=="GM_Bulk"?350:300;
+ var normal=p.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male;
+ SetMassImmediate(p,entry-1);Check(p.story.bodyType==BodyTypeDefOf.Thin,name+" before checkpoint");
+ SetMassImmediate(p,entry);Check(p.story.bodyType==normal,name+" first checkpoint");
+ SetMassImmediate(p,entry+350);Check(p.story.bodyType==BodyTypeDefOf.Fat,name+" second checkpoint");
+ SetMassImmediate(p,entry+300);Check(p.story.bodyType==BodyTypeDefOf.Fat,name+" heavy hysteresis");
+ SetMassImmediate(p,entry+299);Check(p.story.bodyType==normal,name+" first regression");
+ SetMassImmediate(p,entry-51);Check(p.story.bodyType==BodyTypeDefOf.Thin,name+" full sprite regression");
+ SetMassImmediate(p,0);
+ }
+ SetNaturalWeight(p,91);
  SetProfile(p,"GM_Bulk");RegisterProvider(provider);SetMass(p,40);SetProviderMass(p,provider,500);
  start=t;phase=3;return;}
  if(phase==3 && elapsed>850){
  Check(GetNaturalGrowth(p).Value.Kilograms==91,"paused metabolism holds weight");
  Check(p.story.bodyType==BodyTypeDefOf.Fat && GetMass(p)==500,"provider transformation");
- SetNaturalWeight(p,50); Check(p.story.bodyType==BodyTypeDefOf.Fat,"provider overrides natural thin");
+ SetNaturalWeight(p,50); Check(p.story.bodyType==(p.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male),"provider advances natural thin by one stage");
+ opt.appearance=false;Reconcile(p);Check(p.story.bodyType.defName==body && GetMass(p)==500,"appearance off restores original without losing growth");
+ opt.appearance=true;Reconcile(p);
  ReleaseProvider(p,provider);SetMassImmediate(p,0);
  Check(p.story.bodyType==BodyTypeDefOf.Thin,"provider release restores thin");
  SetNaturalWeight(p,100,true);SetMetabolism(p,1.13f);SetMass(p,40);SetProviderMass(p,provider,500);

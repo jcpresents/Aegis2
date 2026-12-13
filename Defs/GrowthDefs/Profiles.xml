@@ -66,7 +66,7 @@
   <GrowthMass.GrowthProfileDef>
     <defName>GM_Bulk</defName>
     <label>Bulk</label>
-    <description>Shape changes with little overall enlargement.</description>
+    <description>Subtle enlargement with two natural sprite checkpoints.</description>
     <maxMass>0</maxMass>
     <bodyScaleCurve>
       <points>
@@ -138,7 +138,7 @@
   <GrowthMass.GrowthProfileDef>
     <defName>GM_Hybrid</defName>
     <label>Hybrid</label>
-    <description>Continuous enlargement with staged body changes.</description>
+    <description>Continuous enlargement with two natural sprite checkpoints.</description>
     <maxMass>0</maxMass>
     <bodyScaleCurve>
       <points>

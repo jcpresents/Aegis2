@@ -83,9 +83,15 @@ internal static class NaturalHooks
     internal static void Reconcile(Pawn p)
     {
         var state = NaturalState.Get(p);
-        if (state == null) return;
-        if (NaturalState.Ensure(p) != null) state.Refresh(p, true);
-        else p.Drawer?.renderer?.SetAllGraphicsDirty();
+        if (state != null && NaturalState.Ensure(p) != null)
+        {
+            state.Refresh(p, true);
+            return;
+        }
+        // Older saves can contain an induced sprite even without natural data.
+        if (GrowthAPI.GetCondition(p) is Hediff_GrowthMass growth && growth.CurrentStage?.naturalStageSteps > 0)
+            growth.Refresh(false);
+        if (state != null) p.Drawer?.renderer?.SetAllGraphicsDirty();
     }
 
     private static void Generated(Pawn __result)

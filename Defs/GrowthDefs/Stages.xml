@@ -9,8 +9,8 @@
   <GrowthMass.GrowthStageDef>
     <defName>GM_Broad</defName>
     <label>Broad</label>
-    <description>A broad and heavy form.</description>
-    <bodyType>Fat</bodyType>
+    <description>Advance one step along the natural body profile.</description>
+    <naturalStageSteps>1</naturalStageSteps>
     <notification>
       <enabled>true</enabled>
       <label>Transformation</label>
@@ -24,9 +24,9 @@
   </GrowthMass.GrowthStageDef>
   <GrowthMass.GrowthStageDef>
     <defName>GM_Hulk</defName>
-    <label>Hulking</label>
-    <description>A muscular form.</description>
-    <bodyType>Hulk</bodyType>
+    <label>Full growth stage</label>
+    <description>Advance two steps along the natural body profile.</description>
+    <naturalStageSteps>2</naturalStageSteps>
     <notification>
       <enabled>true</enabled>
       <label>Transformation</label>

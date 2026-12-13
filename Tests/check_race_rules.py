@@ -76,11 +76,24 @@ try:
                     verified_masks += 1
 
         substitutions = {e.findtext('from'): e.findtext('to') for e in rule.findall('bodyTypeSubstitutions/li')}
-        for stage_name, result in zip(('GM_Normal', 'GM_Broad', 'GM_Hulk'), (None, 'Fat', 'Hulk')):
-            requested = stages[stage_name].findtext('bodyType')
-            candidate = substitutions.get(requested, requested)
-            actual = candidate if candidate in supported else None
-            assert actual == result, (race, stage_name, candidate, actual, result)
+        natural = read("Natural.xml")
+        sprites = {d.findtext('defName'): d for d in natural if d.tag == 'GrowthMass.GrowthStageDef'}
+        for steps, stage_name in enumerate(('GM_Normal', 'GM_Broad', 'GM_Hulk')):
+            stage = stages[stage_name]
+            assert stage.find('bodyType') is None
+            assert int(stage.findtext('naturalStageSteps', '0')) == steps
+            for profile in natural:
+                name = profile.findtext('defName')
+                if name not in ('GM_Standard', 'GM_HulkBuild'):
+                    continue
+                chain = sorted(profile.findall('stages/li'), key=lambda e: float(e.findtext('threshold')))
+                for start in range(len(chain)):
+                    index = min(start + steps, len(chain) - 1)
+                    sprite = sprites[chain[index].findtext('stage')]
+                    for sex in ('male', 'female'):
+                        body = sprite.findtext(sex + 'BodyType') or sprite.findtext('bodyType')
+                        expected = ('Thin', sex.title(), 'Fat' if name == 'GM_Standard' else 'Hulk')[index]
+                        assert substitutions.get(body, body) == expected and expected in supported, (race, name, index)
             verified_stages += 1
     assert verified_stages == 27 and verified_sprites == 135 and verified_masks == 45
     print(f'PASS: {len(by_race)} races, {verified_stages} expected stage outcomes, {verified_sprites} native directional body sprites and {verified_masks} masks from {port}')

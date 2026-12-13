@@ -106,6 +106,25 @@ public sealed class NaturalProfileDef : Def
         return (gene != null && pawn.genes?.HasActiveGene(gene) == true) == requireGene;
     }
     public bool Supports(ThingDef race) => races.Count == 0 || races.Contains(race);
+    public GrowthStageDef DisplayStage(GrowthStageDef current, int steps)
+    {
+        // Only the display changes. Respect XML threshold order even for unsorted lists.
+        GrowthCheckpoint at = null;
+        foreach (var entry in stages)
+            if (entry.stage == current) { at = entry; break; }
+        if (at == null) return null;
+        while (steps-- > 0)
+        {
+            GrowthCheckpoint next = null;
+            foreach (var entry in stages)
+                if (entry.threshold > at.threshold && (next == null || entry.threshold < next.threshold))
+                    next = entry;
+            if (next == null) break;
+            at = next;
+        }
+        return at.stage;
+    }
+
     public GrowthStageDef Resolve(float kg, GrowthStageDef previous = null)
     {
         // Most samples remain in one band. Avoid sorting or allocating in that case.
