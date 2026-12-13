@@ -14,6 +14,8 @@ public class GMRuntime : GameComponent {
  static void Toggle(bool on) { opt.enabled=on; AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass.NaturalHooks"),"ReconcileAll").Invoke(null,null); }
  static int id; static string body; static float saved, before; static bool loaded; static int round, second;
  static BodyTypeDef initial, expected;
+ static string automatic;
+ static float originalWeight;
  static object Call(string type,string method,params object[] args) =>
     AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass."+type),method).Invoke(null,args);
  static void Reconcile(Pawn p)=>Call("NaturalHooks","Reconcile",p);
@@ -33,6 +35,15 @@ public class GMRuntime : GameComponent {
  if(pawns.Count==0)return;
  Find.TickManager.CurTimeSpeed=TimeSpeed.Superfast;
  int t=Find.TickManager.TicksGame;
+ // A random starting party can include Anthromorphs in place of human test subjects.
+ if(id==0){
+ int needed=2-pawns.Count(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human);
+ for(int i=0;i<needed;i++){
+ var human=PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist,Faction.OfPlayer);
+ GenSpawn.Spawn(human,pawns[0].Position,Find.CurrentMap);
+ }
+ pawns=Find.CurrentMap.mapPawns.FreeColonistsSpawned;
+ }
  var p=id==0?pawns.First(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human):pawns.First(x=>x.thingIDNumber==id);
  if(phase==0){
  start=t;phase=1; LogLine("start ticks "+t+" loaded="+loaded);
@@ -40,15 +51,20 @@ public class GMRuntime : GameComponent {
  phase=7;return;
  }
  id=p.thingIDNumber;body=p.story.bodyType.defName;
+ automatic=GetProfile(p).defName;
+ Check(GetCondition(p)==null && GetProfile(p).assignmentWeight>0,"automatic profile without natural growth or induced hediff "+automatic);
  Check(!NaturalGrowthEnabled && pawns.All(x=>GetNaturalGrowth(x)==null),"disabled new game has no weights");
  return;}
  int elapsed=t-start;
  if(phase==7 && elapsed>10){
  if(round==1){
+ Check(GetProfile(p).defName==automatic && GetProfile(p).assignmentWeight==0,"native reload retains assignment despite disabled weight");
+ GetProfile(p).assignmentWeight=originalWeight;
  Check(!GetNaturalGrowth(p).HasValue || GetNaturalGrowth(p).Value.Baseline==60,"pre-feature save without state accepted");
  phase=2;start=t;return;}
  var other=pawns.First(x=>x.thingIDNumber==second);
  if(round==2){
+ Check(GetProfile(p).defName=="GM_Bulk","explicit induced profile survives reload");
  Check(!NaturalGrowthEnabled && other.story.bodyType==initial && GetEffectiveBodyMass(other)==60,"disabled before load restores underlying body and nominal mass");
  Check(GetNaturalGrowth(other).HasValue && !other.GetInspectString().Contains("Natural weight"),"stored state suspended");
  Check(p.story.bodyType.defName==body && GetMass(p)==500,"disabled load keeps mass and restores underlying sprite");
@@ -95,6 +111,9 @@ public class GMRuntime : GameComponent {
  }
  if(phase==1 && elapsed>650){
  Check(!GetNaturalGrowth(p).HasValue,"disabled periodic update inert");
+ originalWeight=GetProfile(p).assignmentWeight;
+ GetProfile(p).assignmentWeight=0;
+ Check(GetProfile(p).defName==automatic,"weight edits preserve assigned pawn");
  phase=-1;Reload(true);return;}
  if(phase==2 && elapsed>700){
  var s=GetNaturalGrowth(p).Value;
@@ -146,6 +165,7 @@ public class GMRuntime : GameComponent {
  foreach(string race in new[]{"Avianmorph","Bovinemorph","Caninemorph","Cervinemorph","Dragomorph","Felinemorph","Gnollmorph","Lagomorph","Vulpinemorph"}){
  var a=PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer);
  Check(GetNaturalGrowth(a).HasValue,"generated "+race);
+ Check(GetProfile(a).assignmentWeight>0 && GetProfile(a)==Call("InducedProfiles","For",a),race+" automatic "+GetProfile(a).defName);
  void Native(BodyTypeDef body){
  int index=0;
  var path=((AlienRace.ThingDef_AlienRace)a.def).alienRace.graphicPaths.body.GetPath(a,ref index);

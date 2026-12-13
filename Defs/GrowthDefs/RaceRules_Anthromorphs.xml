@@ -12,19 +12,16 @@
       <li>ATK_Lagomorph</li>
       <li>ATK_Vulpinemorph</li>
     </races>
-    <defaultProfile>GM_Titan</defaultProfile>
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
   <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
     <defName>GM_Anthromorph_Bovine</defName>
     <races><li>ATK_Bovinemorph</li></races>
-    <defaultProfile>GM_Titan</defaultProfile>
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
   <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
     <defName>GM_Anthromorph_Muscular</defName>
     <races><li>ATK_Dragomorph</li><li>ATK_Gnollmorph</li></races>
-    <defaultProfile>GM_Titan</defaultProfile>
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
 </Defs>

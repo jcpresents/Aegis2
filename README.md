@@ -10,7 +10,7 @@ This checkout can be built for RimWorld 1.7 Waylith/.NET 10. Its source project 
 
 The developer-gizmo Harmony pass-through postfix was corrected so its enumerable result is the first parameter. The compiled-code smoke suite includes a regression check for that failure.
 
-RimWorld 1.7 race compatibility reads HAR's native, live body-type lists. All nine updated Anthromorph races support native Thin, Male, Female, Fat and Hulk. Natural Growth uses Thin, normal and Fat, with Hulk replacing Fat for active Body_Hulk carriers. Bulk and Hybrid advance the displayed sprite along the [natural profile](NATURAL.md#induced-checkpoints) at their existing checkpoints. The default Titan preserves the current sprite. An explicit `allowedBodyTypes` rule still narrows HAR's supported list; disabling `respectHarBodyTypes` allows unsupported HAR shapes unless an explicit rule blocks them. The separate juvenile setting still prevents body swaps by default. See [INSTALL-v0.4.md](INSTALL-v0.4.md) for the race authoring and test procedure.
+RimWorld 1.7 race compatibility reads HAR's native, live body-type lists. All nine updated Anthromorph races support native Thin, Male, Female, Fat and Hulk. Natural Growth uses Thin, normal and Fat, with Hulk replacing Fat for active Body_Hulk carriers. Bulk and Hybrid advance the displayed sprite along the [natural profile](NATURAL.md#induced-checkpoints) at their existing checkpoints. Titan preserves the current sprite. An explicit `allowedBodyTypes` rule still narrows HAR's supported list; disabling `respectHarBodyTypes` allows unsupported HAR shapes unless an explicit rule blocks them. The separate juvenile setting still prevents body swaps by default. See [INSTALL-v0.4.md](INSTALL-v0.4.md) for the race authoring and test procedure.
 
 From the RimWorld installation directory, rebuild and test with:
 
@@ -99,9 +99,17 @@ No live texture interpolation, animation, custom art, automatic currency bridge,
 
 Deferred: actual branching, random individual variation, live XML reload, generic stage effects, custom inspector slider, physical world interaction and texture blending. No automatic Psychic Energy integration. No compile/runtime tests were possible in the delivery environment.
 
+## Induced profile distribution
+
+Humanlike pawns, including Anthromorphs, get a random induced profile even when Natural Growth is off. This choice alone adds no mass or health condition. An explicit profile set through the developer menu or API takes priority, followed by a race rule's `defaultProfile`, then the pawn's automatic choice.
+
+Edit `assignmentWeight` on each `GrowthMass.GrowthProfileDef` in [Profiles.xml](Defs/GrowthDefs/Profiles.xml) and restart RimWorld. Titan, Bulk and Hybrid each start at 1. For example, changing only Bulk to `<assignmentWeight>2</assignmentWeight>` gives Titan 25%, Bulk 50% and Hybrid 25%. Weights may be fractional. Zero or an omitted field excludes a profile from the draw. If all weights are zero, the global `defaultProfile` in Settings.xml applies (Titan by default).
+
+The save stores each automatic choice by def name. Changing weights affects future assignments. Pawns from older saves without an assignment get one on first use or save, so an implicit Titan can change even during active growth. Existing explicit choices persist. If a saved profile definition disappears, the pawn draws again.
+
 ## Titan movement speed
 
-Titan remains the default profile. Its MoveSpeed multiplier falls linearly from
+Titan's MoveSpeed multiplier falls linearly from
 1.0 at zero realized growth to 0.75 at full realized growth (0.875 halfway).
 The curve uses normalized progress, so the full-growth penalty remains 25%
 regardless of Chaos's configured shared overflow/growth cap. Regression restores

@@ -7,6 +7,7 @@ def defs(n): return list(ET.parse(root/'Defs/GrowthDefs'/n).getroot())
 settings=defs('Settings.xml')[0]; cap=float(settings.findtext('maxMass')); assert cap>0
 profiles={e.findtext('defName'):e for e in defs('Profiles.xml')}; stages={e.findtext('defName') for e in defs('Stages.xml')}; assert settings.findtext('defaultProfile') in profiles
 for e in profiles.values():
+    assert 0 <= float(e.findtext('assignmentWeight')) < float('inf')
     rows=[(float(x.findtext('threshold')),float(x.findtext('exitThreshold')),x.findtext('stage')) for x in e.findall('stages/li')]
     assert all(0<=b<=a<=1 and c in stages for a,b,c in rows)
     assert len({a for a,b,c in rows})==len(rows)==len({c for a,b,c in rows})

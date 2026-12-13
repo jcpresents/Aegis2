@@ -20,7 +20,7 @@
 
 ## Compatibility behavior
 
-- All existing profiles and currency mechanics remain intact. Race defaults apply only if no explicit profile is assigned to the hediff. Anthromorphs default to Titan; other races inherit the global default unless a race rule specifies otherwise.
+- All existing profiles and currency mechanics remain intact. Race defaults apply only if no explicit profile is assigned to the hediff. Anthromorphs share the [weighted induced profile distribution](README.md#induced-profile-distribution) with other humanlike pawns unless a race rule specifies a default.
 - `respectHarBodyTypes` (true) checks the live `ThingDef_AlienRace.alienRace.generalSettings.alienPartGenerator.bodyTypes` list, including HAR's extension of vanilla humans and newly registered types. If that list is missing or empty, Growth conservatively preserves/restores the original body and logs once per race. A valid list is not proof that all body/apparel/addon textures exist for arbitrary third-party mods. Setting this false permits unsupported shapes on HAR races unless an explicit `allowedBodyTypes` rule restricts them; juvenile protection remains controlled separately by `adultBodyChangesOnly`.
 - `adultBodyChangesOnly` (true) prevents discrete body swaps for juvenile pawns; currency, physical growth and rendering scale still apply. Set false only if you supply suitable juvenile assets and intentionally want that behavior.
 - An unavailable body swap restores the baseline shape while the selected profile's original mass, scale and stage effects continue. Bulk is still a subtle enlargement curve, not automatically converted to Titan. A custom race-specific stage may increase the scale factor if desired.

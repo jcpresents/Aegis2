@@ -1,7 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Defs>
+  <!-- Relative chances for new assignments. Zero or omitted excludes a profile. -->
   <GrowthMass.GrowthProfileDef>
     <defName>GM_Titan</defName>
+    <assignmentWeight>1</assignmentWeight>
     <label>Titan</label>
     <description>Continuous enlargement with the original body shape. Movement speed gradually falls to 75% at full growth.</description>
     <maxMass>0</maxMass>
@@ -65,6 +67,7 @@
   </GrowthMass.GrowthProfileDef>
   <GrowthMass.GrowthProfileDef>
     <defName>GM_Bulk</defName>
+    <assignmentWeight>1</assignmentWeight>
     <label>Bulk</label>
     <description>Subtle enlargement with two natural sprite checkpoints.</description>
     <maxMass>0</maxMass>
@@ -137,6 +140,7 @@
   </GrowthMass.GrowthProfileDef>
   <GrowthMass.GrowthProfileDef>
     <defName>GM_Hybrid</defName>
+    <assignmentWeight>1</assignmentWeight>
     <label>Hybrid</label>
     <description>Continuous enlargement with two natural sprite checkpoints.</description>
     <maxMass>0</maxMass>

@@ -73,7 +73,7 @@ namespace GrowthMass
         }
         internal static void Initialize() { var rules = Rules.Value; }
         internal static GrowthRaceRuleDef Get(Pawn pawn) => pawn?.def != null && Rules.Value.TryGetValue(pawn.def, out var rule) ? rule : null;
-        internal static GrowthProfileDef DefaultProfile(Pawn pawn) => Get(pawn)?.defaultProfile ?? GrowthSettingsDef.Current.defaultProfile;
+        internal static GrowthProfileDef DefaultProfile(Pawn pawn) => Get(pawn)?.defaultProfile ?? InducedProfiles.For(pawn) ?? GrowthSettingsDef.Current.defaultProfile;
         internal static GrowthRaceStageRule Stage(Pawn pawn) => Get(pawn)?.FindStageOverride(GrowthAPI.GetProfile(pawn), GrowthAPI.GetStage(pawn));
         internal static bool IsHarRace(ThingDef race) => race is ThingDef_AlienRace;
         // Read the live HAR list; other mods may register body types after definitions load.

@@ -61,6 +61,7 @@ internal static class NaturalHooks
 
     private static void Save(Pawn __instance)
     {
+        InducedProfiles.Expose(__instance);
         var state = NaturalState.Get(__instance);
         if (state == null && Scribe.mode == LoadSaveMode.Saving) return;
         Scribe_Deep.Look(ref state, "gmNaturalGrowth");
@@ -96,6 +97,7 @@ internal static class NaturalHooks
 
     private static void Generated(Pawn __result)
     {
+        InducedProfiles.For(__result);
         if (GrowthAPI.NaturalGrowthEnabled) NaturalState.Ensure(__result, true);
     }
 

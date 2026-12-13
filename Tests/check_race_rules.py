@@ -41,12 +41,11 @@ try:
     assert ET.fromstring(source.read('About/About.xml')).findtext('packageId') == package
     read = lambda name: ET.parse(root / 'Defs/GrowthDefs' / name).getroot()
     rules = list(read('RaceRules_Anthromorphs.xml'))
-    profiles = {e.findtext('defName') for e in read('Profiles.xml')}
     stages = {e.findtext('defName'): e for e in read('Stages.xml')}
     by_race = {}
     for rule in rules:
         assert rule.get('MayRequire') == package
-        assert rule.findtext('defaultProfile') in profiles
+        assert rule.find('defaultProfile') is None, 'Shipped races use weighted assignment'
         assert rule.find('allowedBodyTypes') is None, 'Shipped adult allowlists must be removed'
         for item in rule.findall('races/li'):
             assert item.text not in by_race

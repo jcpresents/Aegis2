@@ -41,6 +41,7 @@ namespace GrowthMass
     public enum GrowthLimitPolicy { ProfileOnly, AllowProviderExpansion }
     public sealed class GrowthProfileDef : Def
     {
+        public float assignmentWeight; // zero opts out of automatic assignment
         public float maxMass; // zero inherits global
         public GrowthLimitPolicy limitPolicy = GrowthLimitPolicy.ProfileOnly;
         public float growthSeconds = -1f, regressionSeconds = -1f;
@@ -79,6 +80,7 @@ namespace GrowthMass
         public override IEnumerable<string> ConfigErrors()
         {
             foreach (var error in base.ConfigErrors()) yield return error;
+            if (!float.IsFinite(assignmentWeight) || assignmentWeight < 0f) yield return "assignmentWeight must be finite and nonnegative.";
             if (float.IsNaN(maxMass) || float.IsInfinity(maxMass) || maxMass < 0) yield return "maxMass must be finite and nonnegative.";
             if (!Enum.IsDefined(typeof(GrowthLimitPolicy), limitPolicy)) yield return "Unknown growth limit policy.";
             if (stages.Any(x => x.stage == null || x.threshold < 0 || x.threshold > 1 || x.ExitThreshold < 0 || x.ExitThreshold > x.threshold || float.IsNaN(x.threshold) || float.IsNaN(x.ExitThreshold))) yield return "Invalid stage or threshold.";

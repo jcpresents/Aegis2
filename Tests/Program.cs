@@ -44,6 +44,21 @@ class Program
     static void Run()
     {
         NaturalTests.Run(Check);
+        var pick = AccessTools.Method(typeof(GrowthAPI).Assembly.GetType("GrowthMass.InducedProfiles"), "Pick")
+            .CreateDelegate<Func<List<GrowthProfileDef>, double, GrowthProfileDef>>();
+        var pool = new List<GrowthProfileDef>();
+        foreach (float weight in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+            pool.Add(new GrowthProfileDef { assignmentWeight = weight });
+        Check(pick(pool, 0) == null, "no eligible weight requests global fallback");
+        var firstChoice = new GrowthProfileDef { assignmentWeight = .5f };
+        var secondChoice = new GrowthProfileDef { assignmentWeight = 1.5f };
+        pool.Add(firstChoice);
+        pool.Add(secondChoice);
+        Check(pick(pool, 0) == firstChoice && pick(pool, .24999) == firstChoice
+            && pick(pool, .25) == secondChoice && pick(pool, .99999) == secondChoice,
+            "fractional 1 to 3 weights and exact boundary");
+        firstChoice.assignmentWeight = 0;
+        Check(pick(pool, 0) == secondChoice, "zero weight excludes a profile");
         var normal = new GrowthStageDef { defName = "Normal" };
         var broad = new GrowthStageDef { defName = "Broad" };
         var hulk = new GrowthStageDef { defName = "Hulk" };
