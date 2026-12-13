@@ -13,22 +13,18 @@
       <li>ATK_Vulpinemorph</li>
     </races>
     <defaultProfile>GM_Titan</defaultProfile>
-    <!-- Unsupported Fat/Hulk requests restore baseline; the selected profile's scale curve stays active. -->
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
   <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
     <defName>GM_Anthromorph_Bovine</defName>
     <races><li>ATK_Bovinemorph</li></races>
     <defaultProfile>GM_Titan</defaultProfile>
-    <!-- Use the native broad form at both Broad and Hulk checkpoints. -->
-    <bodyTypeSubstitutions><li><from>Hulk</from><to>Fat</to></li></bodyTypeSubstitutions>
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
   <GrowthMass.GrowthRaceRuleDef MayRequire="AveryTheKitty.XenohumansAnthromorphs">
     <defName>GM_Anthromorph_Muscular</defName>
     <races><li>ATK_Dragomorph</li><li>ATK_Gnollmorph</li></races>
     <defaultProfile>GM_Titan</defaultProfile>
-    <!-- No native Fat form; retain original until the Hulk checkpoint. -->
     <inheritBodyScaleForHead>false</inheritBodyScaleForHead>
   </GrowthMass.GrowthRaceRuleDef>
 </Defs>

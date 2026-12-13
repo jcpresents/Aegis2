@@ -9,13 +9,11 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 port = Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / 'Xenohumans-Anthromorphs-1.7'
 package = 'AveryTheKitty.XenohumansAnthromorphs'
-expected = {
-    'Avianmorph': (None, None), 'Bovinemorph': ('Fat', 'Fat'),
-    'Caninemorph': (None, None), 'Cervinemorph': (None, None),
-    'Dragomorph': (None, 'Hulk'), 'Felinemorph': (None, None),
-    'Gnollmorph': (None, 'Hulk'), 'Lagomorph': (None, None),
-    'Vulpinemorph': (None, None),
+species_names = {
+    "Avianmorph", "Bovinemorph", "Caninemorph", "Cervinemorph", "Dragomorph",
+    "Felinemorph", "Gnollmorph", "Lagomorph", "Vulpinemorph",
 }
+masked = {"Cervinemorph", "Felinemorph", "Vulpinemorph"}
 
 class Port:
     def __init__(self, path):
@@ -53,9 +51,9 @@ try:
         for item in rule.findall('races/li'):
             assert item.text not in by_race
             by_race[item.text] = rule
-    assert set(by_race) == {'ATK_' + species for species in expected}
+    assert set(by_race) == {'ATK_' + species for species in species_names}
 
-    verified_sprites = 0
+    verified_sprites = verified_masks = 0
     verified_stages = 0
     for race, rule in by_race.items():
         species = race.removeprefix('ATK_')
@@ -63,23 +61,28 @@ try:
         definition = next(e for e in xml if e.findtext('defName') == race)
         supported = {e.text for e in definition.findall('alienRace/generalSettings/alienPartGenerator/bodyTypes/li')}
         adult = supported - {'Baby', 'Child'}
-        assert {'Male', 'Female'} <= adult, (race, adult)
+        assert {'Male', 'Female', 'Thin', 'Fat', 'Hulk'} == adult, (race, adult)
+        offsets = definition.findall("alienRace/generalSettings/alienPartGenerator//offsets/*/bodyTypes")
+        assert offsets and all(adult <= {child.tag for child in entry} for entry in offsets), race
         body_paths = {e.get('For'): e.text for e in definition.findall('alienRace/graphicPaths/body/extendedGraphics/BodyType')}
         for body in adult:
             path = body_paths[body]
-            assert f'/Xenohumanlike/{species}/' in path, (race, body, path)
+            assert path == f'Things/Pawn/Xenohumanlike/{species}/Bodies/Naked_{body}', (race, body, path)
             for direction in ('east', 'north', 'south'):
                 assert source.exists(f'1.7/Textures/{path}_{direction}.png'), (race, body, direction)
                 verified_sprites += 1
+                if species in masked:
+                    assert source.exists(f"1.7/Textures/{path}_{direction}m.png"), (race, body, direction, "mask")
+                    verified_masks += 1
 
         substitutions = {e.findtext('from'): e.findtext('to') for e in rule.findall('bodyTypeSubstitutions/li')}
-        for stage_name, result in zip(('GM_Normal', 'GM_Broad', 'GM_Hulk'), (None, *expected[species])):
+        for stage_name, result in zip(('GM_Normal', 'GM_Broad', 'GM_Hulk'), (None, 'Fat', 'Hulk')):
             requested = stages[stage_name].findtext('bodyType')
             candidate = substitutions.get(requested, requested)
             actual = candidate if candidate in supported else None
             assert actual == result, (race, stage_name, candidate, actual, result)
             verified_stages += 1
-    assert verified_stages == 27 and verified_sprites == 81
-    print(f'PASS: {len(by_race)} races, {verified_stages} expected stage outcomes, {verified_sprites} native directional body sprites from {port}')
+    assert verified_stages == 27 and verified_sprites == 135 and verified_masks == 45
+    print(f'PASS: {len(by_race)} races, {verified_stages} expected stage outcomes, {verified_sprites} native directional body sprites and {verified_masks} masks from {port}')
 finally:
     source.close()

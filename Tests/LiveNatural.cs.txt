@@ -111,16 +111,38 @@ public class GMRuntime : GameComponent {
  Check(Math.Abs(p.GetStatValue(StatDefOf.Mass)-m-50)<.01,"Mass delta independent of gear");
  SetNaturalWeight(p,93);Check(p.story.bodyType==BodyTypeDefOf.Fat,"descending hysteresis");
  SetNaturalWeight(p,91);Check(p.story.bodyType!=BodyTypeDefOf.Fat,"exit threshold");
- foreach(string race in new[]{"Avianmorph","Bovinemorph"}){
+ foreach(string race in new[]{"Avianmorph","Bovinemorph","Caninemorph","Cervinemorph","Dragomorph","Felinemorph","Gnollmorph","Lagomorph","Vulpinemorph"}){
  var a=PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer);
  Check(GetNaturalGrowth(a).HasValue,"generated "+race);
- SetNaturalProfile(a,profile); SetNaturalWeight(a,120);
- Check((a.story.bodyType==BodyTypeDefOf.Fat)==(race=="Bovinemorph"),race+" supported body gate");
+ void Native(BodyTypeDef body){
+ int index=0;
+ var path=((AlienRace.ThingDef_AlienRace)a.def).alienRace.graphicPaths.body.GetPath(a,ref index);
+ Check(a.story.bodyType==body && path=="Things/Pawn/Xenohumanlike/"+race+"/Bodies/Naked_"+body.defName,race+" "+body.defName+" HAR path "+path);
+ foreach(var dir in new[]{"east","north","south"}){
+ if(ContentFinder<UnityEngine.Texture2D>.Get(path+"_"+dir,false)==null) throw new Exception("missing "+path+"_"+dir);
+ if((race=="Cervinemorph" || race=="Felinemorph" || race=="Vulpinemorph") && ContentFinder<UnityEngine.Texture2D>.Get(path+"_"+dir+"m",false)==null) throw new Exception("missing mask "+path+"_"+dir);
+ }
+ }
+ SetNaturalProfile(a,profile); SetNaturalWeight(a,50);
+ Native(BodyTypeDefOf.Thin);
+ SetNaturalWeight(a,78); Native(a.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male);
+ SetNaturalWeight(a,120);
+ Native(BodyTypeDefOf.Fat);
+ foreach(var induced in new[]{"GM_Bulk","GM_Hybrid"}){
+ SetProfile(a,induced);
+ SetMassImmediate(a,GetMaxMass(a)*.8f);
+ Native(BodyTypeDefOf.Hulk);
+ SetMassImmediate(a,GetMaxMass(a)*.45f);
+ Native(BodyTypeDefOf.Fat);
+ SetNaturalWeight(a,50);
+ SetMassImmediate(a,0); Native(BodyTypeDefOf.Thin);
+ SetNaturalWeight(a,120);
+ }
  if(race=="Bovinemorph"){
  var oldRace=a.def;var rate=GetNaturalGrowth(a).Value.Metabolism;
  try{
  a.def=ThingDef.Named("ATK_Avianmorph"); Reconcile(a);
- Check(a.story.bodyType!=BodyTypeDefOf.Fat && rate==GetNaturalGrowth(a).Value.Metabolism,"HAR race switch rejects old sprite and keeps rate");
+ Check(a.story.bodyType==BodyTypeDefOf.Fat && rate==GetNaturalGrowth(a).Value.Metabolism,"HAR race switch keeps supported shape and rate");
  }finally{a.def=oldRace; Reconcile(a);}
  }
  }

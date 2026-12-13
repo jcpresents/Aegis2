@@ -10,7 +10,7 @@ This checkout can be built for RimWorld 1.7 Waylith/.NET 10. Its source project 
 
 The developer-gizmo Harmony pass-through postfix was corrected so its enumerable result is the first parameter. The compiled-code smoke suite includes a regression check for that failure.
 
-RimWorld 1.7 race compatibility reads HAR's native, live body-type lists. Anthromorph rules keep their defaults and substitutions without copied adult allowlists. An explicit `allowedBodyTypes` rule still narrows HAR's supported list; disabling `respectHarBodyTypes` allows unsupported HAR shapes unless an explicit rule blocks them. The separate juvenile setting still prevents body swaps by default. See [INSTALL-v0.4.md](INSTALL-v0.4.md) for the race authoring and test procedure.
+RimWorld 1.7 race compatibility reads HAR's native, live body-type lists. All nine updated Anthromorph races support native Thin, Male, Female, Fat and Hulk. Natural Growth uses Thin, normal and Fat. Select Bulk or Hybrid for Fat and Hulk stages. The default Titan preserves the current sprite. An explicit `allowedBodyTypes` rule still narrows HAR's supported list; disabling `respectHarBodyTypes` allows unsupported HAR shapes unless an explicit rule blocks them. The separate juvenile setting still prevents body swaps by default. See [INSTALL-v0.4.md](INSTALL-v0.4.md) for the race authoring and test procedure.
 
 From the RimWorld installation directory, rebuild and test with:
 
