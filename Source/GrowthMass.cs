@@ -435,7 +435,7 @@ namespace GrowthMass
                 var stage = GrowthAPI.GetStage(p);
                 var rule = GrowthAPI.GetRaceRule(p);
                 var requested = stage?.naturalStageSteps > 0
-                    ? natural?.profile.DisplayStage(natural.stage, stage.naturalStageSteps)?.ResolveBody(p)
+                    ? natural?.profile.DisplayStage(p, natural.stage, stage.naturalStageSteps)?.ResolveBody(p)
                     : stage?.ResolveBody(p);
                 var resolved = GrowthAPI.GetRealizedMass(p) > 0f ? GrowthAPI.ResolveBodyType(p, GrowthAPI.GetProfile(p), stage) : null;
                 report += " | " + string.Format(s.raceInspectorFormat, p.def.defName, rule?.defName ?? s.noneLabel,

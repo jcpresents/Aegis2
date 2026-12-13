@@ -94,7 +94,19 @@ public sealed class NaturalProfileDef : Def
     public float weight = 1;
     public List<ThingDef> races = new();
     public List<GrowthCheckpoint> stages = new();
+    public List<GrowthCheckpoint> femaleHumanAdditions = new();
+    private List<GrowthCheckpoint> femaleChain;
     public SimpleCurve width, height, head;
+
+    internal List<GrowthCheckpoint> StagesFor(Pawn pawn)
+    {
+        if (femaleHumanAdditions.Count == 0 || pawn?.gender != Gender.Female ||
+            pawn.def != ThingDefOf.Human || pawn.DevelopmentalStage != DevelopmentalStage.Adult)
+            return stages;
+        foreach (var entry in femaleHumanAdditions)
+            if (NaturalState.ResolveBody(pawn, entry.stage) == null) return stages;
+        return femaleChain ??= stages.Concat(femaleHumanAdditions).OrderBy(x => x.threshold).ToList();
+    }
     // Use a name so a missing optional DLC never produces a cross-reference error.
     public string bodyGene;
     public bool requireGene, retired;
@@ -106,8 +118,10 @@ public sealed class NaturalProfileDef : Def
         return (gene != null && pawn.genes?.HasActiveGene(gene) == true) == requireGene;
     }
     public bool Supports(ThingDef race) => races.Count == 0 || races.Contains(race);
-    public GrowthStageDef DisplayStage(GrowthStageDef current, int steps)
+    public GrowthStageDef DisplayStage(GrowthStageDef current, int steps) => DisplayStage(null, current, steps);
+    public GrowthStageDef DisplayStage(Pawn pawn, GrowthStageDef current, int steps)
     {
+        var stages = StagesFor(pawn);
         // Only the display changes. Respect XML threshold order even for unsorted lists.
         GrowthCheckpoint at = null;
         foreach (var entry in stages)
@@ -125,8 +139,10 @@ public sealed class NaturalProfileDef : Def
         return at.stage;
     }
 
-    public GrowthStageDef Resolve(float kg, GrowthStageDef previous = null)
+    public GrowthStageDef Resolve(float kg, GrowthStageDef previous = null) => Resolve(null, kg, previous);
+    public GrowthStageDef Resolve(Pawn pawn, float kg, GrowthStageDef previous = null)
     {
+        var stages = StagesFor(pawn);
         // Most samples remain in one band. Avoid sorting or allocating in that case.
         if (previous != null)
         {
@@ -153,6 +169,13 @@ public sealed class NaturalProfileDef : Def
         foreach (var curve in new[] { width, height, head })
             if (curve != null && (curve.PointsCount == 0 || curve.Any(p => !float.IsFinite(p.x) || !float.IsFinite(p.y) || p.y <= 0)))
                 yield return "Scale curves need finite points and strictly positive scale.";
+        foreach (var error in ValidateStages(stages)) yield return error;
+        if (femaleHumanAdditions.Count > 0)
+            foreach (var error in ValidateStages(stages.Concat(femaleHumanAdditions).ToList())) yield return error;
+    }
+
+    private IEnumerable<string> ValidateStages(List<GrowthCheckpoint> stages)
+    {
         var ordered = stages.OrderBy(x => x.threshold).ToArray();
         for (int i=1; i<ordered.Length; i++)
             if (ordered[i].ExitThreshold <= ordered[i-1].threshold)

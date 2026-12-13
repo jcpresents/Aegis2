@@ -157,7 +157,7 @@ internal sealed class NaturalState : IExposable
                 {
                     // Preserve special sprites until the next real stage transition.
                     var body = (GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.UnderlyingBody ?? p.story.bodyType;
-                    var ordered = selected.stages.OrderBy(x => x.threshold).ToArray();
+                    var ordered = selected.StagesFor(p).OrderBy(x => x.threshold).ToArray();
                     int index = Array.FindIndex(ordered, x => ResolveBody(p, x.stage) == body);
                     // Both vanilla heavy sprites represent the same weight band.
                     if (index < 0 && (body == BodyTypeDefOf.Fat || body == BodyTypeDefOf.Hulk))
@@ -188,8 +188,8 @@ internal sealed class NaturalState : IExposable
             else
             {
                 // Keep the current side of a hysteresis boundary when only the sprite changes.
-                var previous = state.profile?.stages.Find(x => x.stage == state.stage);
-                state.stage = previous == null ? null : selected.stages.Find(x =>
+                var previous = state.profile?.StagesFor(p).Find(x => x.stage == state.stage);
+                state.stage = previous == null ? null : selected.StagesFor(p).Find(x =>
                     x.threshold == previous.threshold && x.ExitThreshold == previous.ExitThreshold)?.stage;
                 state.profile = selected;
                 state.preserve = false;
@@ -214,7 +214,7 @@ internal sealed class NaturalState : IExposable
     internal void Refresh(Pawn p, bool force = false)
     {
         var previous = stage;
-        stage = profile.Resolve(ReferenceWeight, previous);
+        stage = profile.Resolve(p, ReferenceWeight, previous);
         if (previous != null && previous != stage) preserve = false;
         var growth = GrowthAPI.GetCondition(p) as Hediff_GrowthMass;
         if (growth?.CurrentStage?.naturalStageSteps > 0) growth.Refresh(false);
@@ -223,8 +223,8 @@ internal sealed class NaturalState : IExposable
         if (previous != null && stage != previous && !force)
         {
             var n = stage?.notification;
-            bool gain = profile.stages.Find(x => x.stage == stage)?.threshold >
-                profile.stages.Find(x => x.stage == previous)?.threshold;
+            bool gain = profile.StagesFor(p).Find(x => x.stage == stage)?.threshold >
+                profile.StagesFor(p).Find(x => x.stage == previous)?.threshold;
             if (n?.enabled == true && (!n.playerOnly || p.Faction == Faction.OfPlayer)
                 && (gain ? n.notifyOnGrowth : n.notifyOnRegression))
             {
@@ -289,7 +289,7 @@ internal sealed class NaturalState : IExposable
         float daily = food.FoodFallPerTickAssumingCategory(HungerCategory.Fed, true) * 60000;
         if (daily <= 0 || !float.IsFinite(daily)) return;
         Advance(Config, days, daily, Config.Activity(p));
-        if (profile.Resolve(ReferenceWeight, stage) != stage) Refresh(p);
+        if (profile.Resolve(p, ReferenceWeight, stage) != stage) Refresh(p);
     }
 
     internal void Ingest(float nutrition)

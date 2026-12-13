@@ -72,6 +72,16 @@
     <maleBodyType>Male</maleBodyType><femaleBodyType>Female</femaleBodyType>
   </GrowthMass.GrowthStageDef>
   <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalCurvy</defName>
+    <label>curvy</label>
+    <femaleBodyType>Curvy</femaleBodyType>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
+    <defName>GM_NaturalExtraCurvy</defName>
+    <label>extra curvy</label>
+    <femaleBodyType>Curvy_Huge</femaleBodyType>
+  </GrowthMass.GrowthStageDef>
+  <GrowthMass.GrowthStageDef>
     <defName>GM_NaturalHeavy</defName>
     <label>heavy</label>
     <bodyType>Fat</bodyType>
@@ -105,6 +115,10 @@
     <defName>GM_Standard</defName>
     <label>Standard</label>
     <description>Regular from 65 kg and heavy from 95 kg at the reference size.</description>
+    <femaleHumanAdditions>
+      <li><threshold>75</threshold><exitThreshold>72</exitThreshold><stage>GM_NaturalCurvy</stage></li>
+      <li><threshold>85</threshold><exitThreshold>82</exitThreshold><stage>GM_NaturalExtraCurvy</stage></li>
+    </femaleHumanAdditions>
     <bodyGene>Body_Hulk</bodyGene>
     <requireGene>false</requireGene>
     <weight>1</weight>
@@ -130,6 +144,10 @@
     <defName>GM_HulkBuild</defName>
     <label>Hulk</label>
     <description>Regular from 65 kg and hulking from 95 kg at the reference size.</description>
+    <femaleHumanAdditions>
+      <li><threshold>75</threshold><exitThreshold>72</exitThreshold><stage>GM_NaturalCurvy</stage></li>
+      <li><threshold>85</threshold><exitThreshold>82</exitThreshold><stage>GM_NaturalExtraCurvy</stage></li>
+    </femaleHumanAdditions>
     <bodyGene>Body_Hulk</bodyGene>
     <requireGene>true</requireGene>
     <weight>1</weight>

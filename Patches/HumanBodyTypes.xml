@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- HAR generates Human body graphic paths from this list. -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingDef[defName="Human"]/alienRace/generalSettings/alienPartGenerator/bodyTypes</xpath>
+    <value><li>Curvy</li><li>Curvy_Huge</li></value>
+  </Operation>
+</Patch>

@@ -78,7 +78,7 @@ internal static class NaturalTools
         for (int left = Math.Clamp(days,1,60)*60000; left>0; left-=step)
         {
             s.Advance(c,Math.Min(step,left)/60000f,daily,activity);
-            if (s.profile.Resolve(s.ReferenceWeight,s.stage) != s.stage) s.Refresh(p,true);
+            if (s.profile.Resolve(p,s.ReferenceWeight,s.stage) != s.stage) s.Refresh(p,true);
         }
         s.Refresh(p,true);
     }
@@ -87,7 +87,7 @@ internal static class NaturalTools
     {
         var s = NaturalState.Get(p);
         if (s == null) return "No stored natural growth.";
-        var stages = s.profile?.stages.OrderBy(x=>x.threshold).ToList();
+        var stages = s.profile?.StagesFor(p).OrderBy(x=>x.threshold).ToList();
         int i = stages?.FindIndex(x=>x.stage==s.stage) ?? -1;
         string Kg(float threshold) => $"{threshold*s.baseline/NaturalSettingsDef.Current.referenceKg:0.##} kg";
         string down = i>0 ? Kg(stages[i].ExitThreshold) : "—";

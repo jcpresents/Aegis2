@@ -99,7 +99,7 @@ namespace GrowthMass
             {
                 var natural = NaturalState.Visible(pawn);
                 if (natural == null) return null;
-                var display = natural.profile.DisplayStage(natural.stage, stage.naturalStageSteps);
+                var display = natural.profile.DisplayStage(pawn, natural.stage, stage.naturalStageSteps);
                 return NaturalState.ResolveBody(pawn, display);
             }
             var settings = GrowthSettingsDef.Current;

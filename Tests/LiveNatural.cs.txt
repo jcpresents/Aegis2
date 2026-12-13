@@ -37,14 +37,14 @@ public class GMRuntime : GameComponent {
  int t=Find.TickManager.TicksGame;
  // A random starting party can include Anthromorphs in place of human test subjects.
  if(id==0){
- int needed=2-pawns.Count(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human);
- for(int i=0;i<needed;i++){
- var human=PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist,Faction.OfPlayer);
+ foreach(var sex in new[]{Gender.Male,Gender.Female}){
+ if(pawns.Any(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human && x.gender==sex))continue;
+ var human=PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist,Faction.OfPlayer, fixedGender:sex,forceGenerateNewPawn:true));
  GenSpawn.Spawn(human,pawns[0].Position,Find.CurrentMap);
  }
  pawns=Find.CurrentMap.mapPawns.FreeColonistsSpawned;
  }
- var p=id==0?pawns.First(x=>x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human):pawns.First(x=>x.thingIDNumber==id);
+ var p=id==0?pawns.First(x=>x.gender==Gender.Male && x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human):pawns.First(x=>x.thingIDNumber==id);
  if(phase==0){
  start=t;phase=1; LogLine("start ticks "+t+" loaded="+loaded);
  if(loaded){
@@ -79,13 +79,15 @@ public class GMRuntime : GameComponent {
  Reconcile(other);
  Check(GetNaturalGrowth(other).Value.Profile==hulk && other.story.bodyType==BodyTypeDefOf.Hulk,"active Body_Hulk replaces Fat");
  SetNaturalWeight(other,50);Check(other.story.bodyType==BodyTypeDefOf.Thin,"Hulk path thin");
- SetNaturalWeight(other,75);Check(other.story.bodyType==(other.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male),"Hulk path normal");
+ SetNaturalWeight(other,68);Check(other.story.bodyType==(other.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male),"Hulk path normal");
  SetNaturalWeight(other,95);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk at 95");
  SetNaturalWeight(other,93);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Hulk holds at 93");
  SetProfile(other,"GM_Bulk");SetMassImmediate(other,450);
  Check(other.story.bodyType==BodyTypeDefOf.Hulk,"Bulk never replaces natural Hulk with Fat");
- SetNaturalWeight(other,75);
- Check(other.story.bodyType==BodyTypeDefOf.Hulk && GetNaturalGrowth(other).Value.Stage.defName=="GM_NaturalRegular","regular advances to Hulk without changing natural stage");
+ SetNaturalWeight(other,78);
+ Check(other.story.bodyType.defName=="Curvy_Huge","Hulk path advances Curvy to Extra Curvy");
+ SetMassImmediate(other,800);
+ Check(other.story.bodyType==BodyTypeDefOf.Hulk && GetNaturalGrowth(other).Value.Stage.defName=="GM_NaturalCurvy","Curvy advances to Hulk without changing natural stage");
  SetNaturalWeight(other,95); SetNaturalWeight(other,93);
  SetMassImmediate(other,0);Check(other.story.bodyType==BodyTypeDefOf.Hulk,"natural Hulk restored");
  var snapshotBefore=GetNaturalGrowth(other).Value;
@@ -122,10 +124,34 @@ public class GMRuntime : GameComponent {
  Check(p.GetInspectString().Contains("Natural weight"),"inspect readout");
  LogLine("Vanilla fed/day "+p.needs.food.FoodFallPerTickAssumingCategory(HungerCategory.Fed,true)*60000+" wants food "+p.RaceProps.FoodLevelPercentageWantEat+" hungry "+p.needs.food.PercentageThreshHungry+" max "+p.needs.food.MaxLevel);
  var profile=DefDatabase<NaturalProfileDef>.GetNamed("GM_Standard");
- var helper=pawns.First(x=>x!=p && x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human);
+ var helper=pawns.First(x=>x.gender==Gender.Female && x.DevelopmentalStage==DevelopmentalStage.Adult && x.def==ThingDefOf.Human);
  second=helper.thingIDNumber;
  Toggle(false); initial=helper.story.bodyType;Toggle(true);
- SetNaturalProfile(helper,profile); SetNaturalWeight(helper,initial==BodyTypeDefOf.Fat?50:110);
+ SetNaturalProfile(helper,profile);
+ void Female(float kg,string name){
+ SetNaturalWeight(helper,kg);
+ int graphicIndex=0; var path=((AlienRace.ThingDef_AlienRace)helper.def).alienRace.graphicPaths.body.GetPath(helper,ref graphicIndex);
+ Check(helper.story.bodyType.defName==name && path.EndsWith("/Naked_"+name),"female "+kg+" kg "+name+" HAR "+path);
+ }
+ Female(50,"Thin"); Female(65,"Female"); Female(75,"Curvy"); Female(85,"Curvy_Huge"); Female(95,"Fat");
+ Female(92,"Fat"); Female(91,"Curvy_Huge"); Female(82,"Curvy_Huge"); Female(81,"Curvy"); Female(72,"Curvy"); Female(71,"Female");
+ foreach(var shape in new[]{"Curvy","Curvy_Huge"})
+ foreach(var dir in new[]{"east","north","south"})
+ foreach(var prefix in new[]{"Bodies/Naked_","Bodies/FurCovered_","Apparel/ShirtBasic/ShirtBasic_"}){
+ var tex="Things/Pawn/Humanlike/"+prefix+shape+"_"+dir;
+ Check(ContentFinder<UnityEngine.Texture2D>.Get(tex,false)!=null,"loaded "+tex);
+ }
+ foreach(var induced in new[]{"GM_Bulk","GM_Hybrid"}){
+ SetProfile(helper,induced);
+ foreach(var row in new[]{(50,"Female","Curvy"),(68,"Curvy","Curvy_Huge"),(77,"Curvy_Huge","Fat"),(88,"Fat","Fat")}){
+ SetNaturalWeight(helper,row.Item1);
+ var beforeBody=helper.story.bodyType;
+ SetMassImmediate(helper,450); Check(helper.story.bodyType.defName==row.Item2,induced+" first from "+beforeBody);
+ SetMassImmediate(helper,800); Check(helper.story.bodyType.defName==row.Item3,induced+" second from "+beforeBody);
+ SetMassImmediate(helper,0);Check(helper.story.bodyType==beforeBody,induced+" restores "+beforeBody);
+ }
+ }
+ SetNaturalWeight(helper,initial.defName=="Curvy_Huge"?77:88);
  expected=helper.story.bodyType;
  Check(expected!=initial,"distinct saved shape");
  opt.appearance=false;Reconcile(helper);
@@ -161,7 +187,7 @@ public class GMRuntime : GameComponent {
  SetNaturalWeight(p,100);
  Check(Math.Abs(p.GetStatValue(StatDefOf.Mass)-m-50)<.01,"Mass delta independent of gear");
  SetNaturalWeight(p,93);Check(p.story.bodyType==BodyTypeDefOf.Fat,"descending hysteresis");
- SetNaturalWeight(p,91);Check(p.story.bodyType!=BodyTypeDefOf.Fat,"exit threshold");
+ SetNaturalWeight(p,91);Check(p.story.bodyType==BodyTypeDefOf.Male,"male skips both female stages");
  foreach(string race in new[]{"Avianmorph","Bovinemorph","Caninemorph","Cervinemorph","Dragomorph","Felinemorph","Gnollmorph","Lagomorph","Vulpinemorph"}){
  var a=PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer);
  Check(GetNaturalGrowth(a).HasValue,"generated "+race);
