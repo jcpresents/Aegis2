@@ -101,7 +101,8 @@ public sealed class NaturalProfileDef : Def
     internal List<GrowthCheckpoint> StagesFor(Pawn pawn)
     {
         if (femaleHumanAdditions.Count == 0 || pawn?.gender != Gender.Female ||
-            pawn.def != ThingDefOf.Human || pawn.DevelopmentalStage != DevelopmentalStage.Adult)
+            pawn.DevelopmentalStage != DevelopmentalStage.Adult ||
+            (pawn.def != ThingDefOf.Human && GrowthRaceRules.Get(pawn)?.useFemaleHumanStages != true))
             return stages;
         foreach (var entry in femaleHumanAdditions)
             if (NaturalState.ResolveBody(pawn, entry.stage) == null) return stages;

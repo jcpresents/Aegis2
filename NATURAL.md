@@ -9,7 +9,7 @@ Enable **Natural Growth** in Growth Mass settings. It starts off. Appearance, me
 | No active Body_Hulk, including games without Biotech | Standard (GM_Standard) | Thin | Male or Female | Fat |
 | Body_Hulk active, including alongside other body genes | Hulk (GM_HulkBuild) | Thin | Male or Female | Hulk |
 
-Adult female humans insert two stages between Female and the top stage on both profiles. Curvy enters at 75 kg and regresses below 72 kg. Extra Curvy enters at 85 kg and regresses below 82 kg. The optional `femaleHumanAdditions` list in each profile controls these thresholds. If either sprite is unsupported, the standard three stages apply. Males and Anthromorphs keep the three stages above.
+Adult female humans and all nine supported female Anthromorphs insert two stages between Female and the top stage on both profiles. Curvy enters at 75 kg and regresses below 72 kg. Extra Curvy enters at 85 kg and regresses below 82 kg. The optional `femaleHumanAdditions` list in each profile controls these thresholds. If either sprite is unsupported, the standard three stages apply. Male pawns keep the three stages above. A race rule can opt in with `useFemaleHumanStages` when HAR registers both shapes and the race supplies matching textures.
 
 GrowthMass now owns the `Curvy` and `Curvy_Huge` body definitions and matching human textures. Update RaceSandbox alongside GrowthMass to avoid duplicate registration. Enable GrowthMass before opening saves that reference the original Curvy body. RimSprite Distribution can still target `Curvy` by name.
 
@@ -52,7 +52,7 @@ GetMass, GetRealizedMass, provider capacity and independent ownership keep their
 
 Titan keeps the natural sprite. Bulk advances one visible step at 35% realized growth and two at 70%, dropping back below 65% and 30%. Hybrid advances at 30% and 65%, dropping back below 60% and 25%. The percentages use the current induced limit.
 
-| Adult female human | First checkpoint | Second checkpoint |
+| Adult female human or Anthromorph | First checkpoint | Second checkpoint |
 | --- | --- | --- |
 | Thin | Female | Curvy |
 | Female | Curvy | Extra Curvy |

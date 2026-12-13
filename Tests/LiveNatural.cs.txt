@@ -189,7 +189,14 @@ public class GMRuntime : GameComponent {
  SetNaturalWeight(p,93);Check(p.story.bodyType==BodyTypeDefOf.Fat,"descending hysteresis");
  SetNaturalWeight(p,91);Check(p.story.bodyType==BodyTypeDefOf.Male,"male skips both female stages");
  foreach(string race in new[]{"Avianmorph","Bovinemorph","Caninemorph","Cervinemorph","Dragomorph","Felinemorph","Gnollmorph","Lagomorph","Vulpinemorph"}){
- var a=PawnGenerator.GeneratePawn(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer);
+ foreach(var sex in new[]{Gender.Female,Gender.Male}){
+ var a=PawnGenerator.GeneratePawn(new PawnGenerationRequest(DefDatabase<PawnKindDef>.GetNamed("ATK_Colonist_"+race),Faction.OfPlayer,fixedGender:sex,forceGenerateNewPawn:true));
+ Check(a.gender==sex,race+" generated "+sex);
+ var female=sex==Gender.Female;
+ var curvy=DefDatabase<BodyTypeDef>.GetNamed("Curvy");
+ var extra=DefDatabase<BodyTypeDef>.GetNamed("Curvy_Huge");
+ var regular=female?BodyTypeDefOf.Female:BodyTypeDefOf.Male;
+ void Weight(float kg)=>SetNaturalWeight(a,kg*GetNaturalGrowth(a).Value.Baseline/60f);
  Check(GetNaturalGrowth(a).HasValue,"generated "+race);
  Check(GetProfile(a).assignmentWeight>0 && GetProfile(a)==Call("InducedProfiles","For",a),race+" automatic "+GetProfile(a).defName);
  void Native(BodyTypeDef body){
@@ -201,21 +208,27 @@ public class GMRuntime : GameComponent {
  if((race=="Cervinemorph" || race=="Felinemorph" || race=="Vulpinemorph") && ContentFinder<UnityEngine.Texture2D>.Get(path+"_"+dir+"m",false)==null) throw new Exception("missing mask "+path+"_"+dir);
  }
  }
- SetNaturalProfile(a,profile); SetNaturalWeight(a,50);
+ SetNaturalProfile(a,profile); Weight(50);
  Native(BodyTypeDefOf.Thin);
- SetNaturalWeight(a,78); Native(a.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male);
- SetNaturalWeight(a,120);
+ Weight(68); Native(regular);
+ Weight(78); Native(female?curvy:regular);
+ Weight(88); Native(female?extra:regular);
+ Weight(120);
  Native(BodyTypeDefOf.Fat);
  foreach(var induced in new[]{"GM_Bulk","GM_Hybrid"}){
  SetProfile(a,induced);
- SetNaturalWeight(a,50);
+ Weight(50);
  SetMassImmediate(a,GetMaxMass(a)*.8f);
- Native(BodyTypeDefOf.Fat);
+ Native(female?curvy:BodyTypeDefOf.Fat);
  SetMassImmediate(a,GetMaxMass(a)*.45f);
  Native(a.gender==Gender.Female?BodyTypeDefOf.Female:BodyTypeDefOf.Male);
  Check(GetNaturalGrowth(a).Value.Stage.defName=="GM_NaturalThin",race+" natural Thin retained");
  SetMassImmediate(a,0); Native(BodyTypeDefOf.Thin);
- SetNaturalWeight(a,120);
+ Weight(68);
+ SetMassImmediate(a,GetMaxMass(a)*.8f); Native(female?extra:BodyTypeDefOf.Fat);
+ Weight(78); Native(BodyTypeDefOf.Fat);
+ SetMassImmediate(a,0); Native(female?curvy:regular);
+ Weight(120);
  }
  if(race=="Bovinemorph"){
  var oldRace=a.def;var rate=GetNaturalGrowth(a).Value.Metabolism;
@@ -223,6 +236,7 @@ public class GMRuntime : GameComponent {
  a.def=ThingDef.Named("ATK_Avianmorph"); Reconcile(a);
  Check(a.story.bodyType==BodyTypeDefOf.Fat && rate==GetNaturalGrowth(a).Value.Metabolism,"HAR race switch keeps supported shape and rate");
  }finally{a.def=oldRace; Reconcile(a);}
+ }
  }
  }
  var state=AccessTools.Method(typeof(NaturalMod).Assembly.GetType("GrowthMass.NaturalState"),"Get").Invoke(null,new object[]{p});

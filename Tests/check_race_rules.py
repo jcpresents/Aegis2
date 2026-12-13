@@ -60,7 +60,11 @@ try:
         definition = next(e for e in xml if e.findtext('defName') == race)
         supported = {e.text for e in definition.findall('alienRace/generalSettings/alienPartGenerator/bodyTypes/li')}
         adult = supported - {'Baby', 'Child'}
-        assert {'Male', 'Female', 'Thin', 'Fat', 'Hulk'} == adult, (race, adult)
+        assert rule.findtext('useFemaleHumanStages') == 'true'
+        assert {'Male', 'Female', 'Thin', 'Fat', 'Hulk', 'Curvy', 'Curvy_Huge'} == adult, (race, adult)
+        for node in definition.iter():
+            if (node.get('For') or node.tag) in ('Curvy', 'Curvy_Huge') or node.text in ('Curvy', 'Curvy_Huge'):
+                assert node.get('MayRequire') == 'growthmass.core', (race, node.tag)
         offsets = definition.findall("alienRace/generalSettings/alienPartGenerator//offsets/*/bodyTypes")
         assert offsets and all(adult <= {child.tag for child in entry} for entry in offsets), race
         body_paths = {e.get('For'): e.text for e in definition.findall('alienRace/graphicPaths/body/extendedGraphics/BodyType')}
@@ -85,16 +89,23 @@ try:
                 name = profile.findtext('defName')
                 if name not in ('GM_Standard', 'GM_HulkBuild'):
                     continue
-                chain = sorted(profile.findall('stages/li'), key=lambda e: float(e.findtext('threshold')))
-                for start in range(len(chain)):
-                    index = min(start + steps, len(chain) - 1)
-                    sprite = sprites[chain[index].findtext('stage')]
-                    for sex in ('male', 'female'):
+                for sex in ('male', 'female'):
+                    chain = profile.findall('stages/li')
+                    expected_chain = ['Thin', sex.title()]
+                    if sex == 'female':
+                        chain += profile.findall('femaleHumanAdditions/li')
+                        expected_chain += ['Curvy', 'Curvy_Huge']
+                    expected_chain.append('Fat' if name == 'GM_Standard' else 'Hulk')
+                    chain.sort(key=lambda e: float(e.findtext('threshold')))
+                    assert len(chain) == len(expected_chain)
+                    for start in range(len(chain)):
+                        index = min(start + steps, len(chain) - 1)
+                        sprite = sprites[chain[index].findtext('stage')]
                         body = sprite.findtext(sex + 'BodyType') or sprite.findtext('bodyType')
-                        expected = ('Thin', sex.title(), 'Fat' if name == 'GM_Standard' else 'Hulk')[index]
+                        expected = expected_chain[index]
                         assert substitutions.get(body, body) == expected and expected in supported, (race, name, index)
             verified_stages += 1
-    assert verified_stages == 27 and verified_sprites == 135 and verified_masks == 45
+    assert verified_stages == 27 and verified_sprites == 189 and verified_masks == 63
     print(f'PASS: {len(by_race)} races, {verified_stages} expected stage outcomes, {verified_sprites} native directional body sprites and {verified_masks} masks from {port}')
 finally:
     source.close()

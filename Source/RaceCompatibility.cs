@@ -17,6 +17,7 @@ namespace GrowthMass
         public List<GrowthRaceStageRule> stageOverrides = new List<GrowthRaceStageRule>();
         // Opt in only: bypass the separate head scale/offset so head inherits root scaling.
         public bool inheritBodyScaleForHead;
+        public bool useFemaleHumanStages;
 
         public GrowthRaceStageRule FindStageOverride(GrowthProfileDef profile, GrowthStageDef stage)
         {
