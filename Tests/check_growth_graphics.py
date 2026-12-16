@@ -1,8 +1,25 @@
-"""Check the inactive HAR attachment example and its own directional assets."""
+"""Check Furskin body mappings and the inactive HAR attachment example."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
+fur = ET.parse(root / "Patches" / "Furskin.xml").find("Operation")
+assert fur.get("Class") == "PatchOperationConditional"
+assert fur.findtext("xpath") == 'Defs/FurDef[defName="Furskin"]'
+addition = fur.find("match")
+assert addition.get("Class") == "PatchOperationAdd"
+assert addition.findtext("xpath") == fur.findtext("xpath") + "/bodyTypeGraphicPaths"
+bodies = ET.parse(root / "Defs" / "BodyTypeDefs" / "Curvy.xml")
+names = sorted(node.text for node in bodies.findall("BodyTypeDef/defName"))
+assert names == ["Curvy", "Curvy_Huge"]
+assert sorted(node.tag for node in addition.find("value")) == names
+for name in names:
+    path = addition.findtext("value/" + name)
+    assert path == f"Things/Pawn/Humanlike/Bodies/FurCovered_{name}"
+    for direction in ("north", "east", "south"):
+        assert (root / "Textures" / f"{path}_{direction}.png").is_file()
+print("PASS Furskin mappings for both GrowthMass bodies and six directional assets")
+
 example = root / "Examples" / "GM_ConditionalAddons.xml.disabled"
 patch = ET.parse(example).getroot()
 assert patch.tag == "Patch"

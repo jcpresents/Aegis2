@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- Furskin is only present when Biotech is active. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>Defs/FurDef[defName="Furskin"]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>Defs/FurDef[defName="Furskin"]/bodyTypeGraphicPaths</xpath>
+      <value>
+        <Curvy>Things/Pawn/Humanlike/Bodies/FurCovered_Curvy</Curvy>
+        <Curvy_Huge>Things/Pawn/Humanlike/Bodies/FurCovered_Curvy_Huge</Curvy_Huge>
+      </value>
+    </match>
+  </Operation>
+</Patch>
