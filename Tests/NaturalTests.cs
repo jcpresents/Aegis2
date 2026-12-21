@@ -31,6 +31,22 @@ static class NaturalTests
         var type = typeof(GrowthAPI).Assembly.GetType("GrowthMass.NaturalState", true);
         var advance = type.GetMethod("Advance", flags);
         var config = new NaturalSettingsDef();
+        var debit = type.GetMethod("SpendNutrition", flags);
+        var sample = Activator.CreateInstance(type);
+        void Set(string name, float value) => type.GetField(name, flags).SetValue(sample, value);
+        float Read(string name) => (float)type.GetField(name, flags).GetValue(sample);
+        Set("intake", .5f);
+        check((float)debit.Invoke(sample, new object[]{ .75f, false }) == .5f &&
+            Read("intake") == 0 && Read("extraCost") == 0, "suspended expenditure cannot create a future food debt");
+        Set("intake", .5f);
+        debit.Invoke(sample, new object[]{ .75f, true });
+        check(Read("intake") == 0 && Read("extraCost") == .25f, "extra expenditure uses available intake first");
+        Set("kg", 70); Set("baseline", 60); Set("anchor", 70);
+        advance.Invoke(sample, new object[]{ config, .01f, 1.6f, 1f });
+        float charged = Read("kg");
+        advance.Invoke(sample, new object[]{ config, .01f, 1.6f, 1f });
+        check(Read("extraCost")==0 && Math.Abs((70-charged)-(charged-Read("kg"))-.25f*config.kgPerNutrition)<.0001f,
+            "residual expenditure applies exactly once");
         float Integrate(float nutrition, float activity, float start = 70, int days = 10)
         {
             var state = Activator.CreateInstance(type);

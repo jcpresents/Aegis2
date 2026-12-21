@@ -113,3 +113,9 @@ Use an existing output directory. The second command reads the shipped XML, call
 Scarce, reference and abundant give fixed daily totals of 1.1, 1.6 and 2.2 nutrition in two equal portions. The meals scenario instead depletes a unit food need every 150 ticks at 1.6 per day. At 30% it queues a 0.9 nutrition meal after a modeled 2,100-tick delay, waiting until awake. These are controlled scenarios. Actual eating depends on job priorities, food access, bed, traits and genes. The game hook uses the full nutrition returned by Thing.Ingested, even when the vanilla food bar caps out.
 
 Tests/LiveNatural.cs.txt is an opt-in test assembly source for a disposable installation only. It exercises native reloads, edits test pawns and changes test settings. Never compile it into the installed mod.
+
+### Additional nutrition expenditure
+
+Providers can call GrowthAPI.ReportNutritionExpenditure(pawn, amount) once after actually reducing the native food need for an extra physiological cost. Pass native nutrition units, excluding ordinary hunger. Do not report planned costs, forecasts or ingestion. The return value is the amount reflected in natural accounting. Nothing here changes hunger or induced growth.
+
+With natural growth and metabolism enabled, the charge first cancels undigested nutrition. While spawned, any remainder is saved and included once in the next natural update. While unspawned, natural intake and metabolism pause, so only existing undigested nutrition is debited. Disabled metabolism, unsupported pawns and invalid amounts return zero. Older saves start with zero outstanding expenditure.

@@ -12,6 +12,16 @@ public readonly record struct NaturalSnapshot(float Kilograms, float Baseline, f
 public static partial class GrowthAPI
 {
     public static bool NaturalGrowthEnabled => NaturalMod.Options?.enabled == true;
+    /// Report actual extra native food expenditure, once, after the caller debits the need.
+    /// This does not change hunger, feed a pawn, or affect induced growth providers.
+    public static float ReportNutritionExpenditure(Pawn pawn, float amount)
+    {
+        if (!NaturalGrowthEnabled || !NaturalMod.Options.metabolism || pawn == null ||
+            !(amount > 0) || !float.IsFinite(amount)) return 0;
+        var state = pawn.Spawned ? NaturalState.Ensure(pawn) : NaturalState.Active(pawn);
+        return state?.SpendNutrition(amount, pawn.Spawned) ?? 0;
+    }
+
     public static NaturalSnapshot? GetNaturalGrowth(Pawn p) => NaturalState.Get(p)?.Snapshot;
     public static float GetEffectiveBodyMass(Pawn p) =>
         (NaturalState.Active(p)?.kg ?? NaturalState.Baseline(p)) + GetAddedPhysicalMass(p);
@@ -55,6 +65,15 @@ internal sealed class NaturalState : IExposable
     private string raceName;
     private Gender? lastGender;
     internal float recentIntake, recentCost;
+    private float extraCost;
+    internal float SpendNutrition(float amount, bool simulating)
+    {
+        // Natural ingestion pauses off map. Only already recorded intake can overlap there.
+        float reserved = Math.Min(intake, amount);
+        intake -= reserved;
+        if (simulating) extraCost += amount - reserved;
+        return simulating ? amount : reserved;
+    }
     internal BodyTypeDef Underlying(Pawn p) => original ??
         (GrowthAPI.GetCondition(p) as Hediff_GrowthMass)?.UnderlyingBody ?? p.story?.bodyType;
     private static NaturalSettingsDef Config => NaturalSettingsDef.Current;
@@ -79,6 +98,7 @@ internal sealed class NaturalState : IExposable
         Scribe_Values.Look(ref baseline, "baseline");
         Scribe_Values.Look(ref rate, "metabolism", 1f);
         Scribe_Values.Look(ref intake, "nutrition");
+        Scribe_Values.Look(ref extraCost, "extraNutritionCost");
         Scribe_Values.Look(ref trend, "trend");
         Scribe_Values.Look(ref preserve, "preserve");
         Scribe_Defs.Look(ref profile, "profile");
@@ -303,6 +323,11 @@ internal sealed class NaturalState : IExposable
         float digested = intake * (1 - MathF.Exp(-days / c.digestionDays));
         intake -= digested;
         float cost = daily * c.basalFactor * rate * (1 + c.activityShare * (activity - 1));
+        if (extraCost > 0 && days > 0)
+        {
+            cost += extraCost / days;
+            extraCost = 0;
+        }
         float decay = MathF.Exp(-days);
         recentIntake *= decay;
         recentCost += (cost - recentCost) * (1 - decay);
