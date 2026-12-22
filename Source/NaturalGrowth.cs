@@ -237,7 +237,7 @@ internal sealed class NaturalState : IExposable
         stage = profile.Resolve(p, ReferenceWeight, previous);
         if (previous != null && previous != stage) preserve = false;
         var growth = GrowthAPI.GetCondition(p) as Hediff_GrowthMass;
-        if (growth?.CurrentStage?.naturalStageSteps > 0) growth.Refresh(false);
+        if (growth != null && (growth.CurrentStage?.naturalStageSteps > 0 || GrowthAPI.GetProfile(p)?.shapeMode == ShapeMode.NaturalProgression)) growth.Refresh(false);
         if (growth?.OverridesBody != true) ApplyBody(p);
         if (force || previous != stage) p.Drawer?.renderer?.SetAllGraphicsDirty();
         if (previous != null && stage != previous && !force)

@@ -275,6 +275,20 @@ class Program
         Check(!stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "actual profile change removes eligibility");
         GrowthAPI.SetProfile(changing, bulk);
         Check(stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "actual profile restoration restores eligibility");
+        var fatBody = new BodyTypeDef { defName = "Fat" };
+        changing.story = new Pawn_StoryTracker(changing) { bodyType = fatBody };
+        var art = new GrowthProfileDef { shapeMode = ShapeMode.PreserveShape, stages = bulk.stages };
+        GrowthAPI.SetProfile(changing, art);
+        float physical = GrowthAPI.GetAddedPhysicalMass(changing);
+        float size = GrowthAPI.GetBodySizeFactor(changing);
+        var width = new SimpleCurve { new CurvePoint(0,1), new CurvePoint(1,1.5f) };
+        art.shapeCompensation.Add(new ShapeCompensation { bodyType = fatBody, width = width,
+            headOffsetY = new SimpleCurve { new CurvePoint(0,0), new CurvePoint(1,-.5f) } });
+        Check(changing.story.bodyType == fatBody && GrowthAPI.ResolveBodyType(changing,art,broad)==null &&
+            Math.Abs(GrowthAPI.Compensation(changing).Width-1.2f)<.001f &&
+            Math.Abs(GrowthAPI.Compensation(changing).Offset.y+.2f)<.001f &&
+            GrowthAPI.GetAddedPhysicalMass(changing)==physical && GrowthAPI.GetBodySizeFactor(changing)==size,
+            "preserve mode and interpolated compensation leave physical values intact");
         changing.health.hediffSet.hediffs.Remove(growth);
         growth.PostRemoved();
         Check(!stageCondition.Satisfied(new ExtendedGraphicsPawnWrapper(changing), ref data), "GrowthMass removal removes eligibility");

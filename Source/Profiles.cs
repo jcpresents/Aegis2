@@ -41,6 +41,9 @@ namespace GrowthMass
     public enum GrowthLimitPolicy { ProfileOnly, AllowProviderExpansion }
     public sealed class GrowthProfileDef : Def
     {
+        public ShapeMode shapeMode;
+        public SimpleCurve shapeWeightCurve;
+        public List<ShapeCompensation> shapeCompensation = new();
         public float assignmentWeight; // zero opts out of automatic assignment
         public float maxMass; // zero inherits global
         public string rangeProvider; // Optional provider whose offer defines full transformation.
@@ -81,6 +84,14 @@ namespace GrowthMass
         public override IEnumerable<string> ConfigErrors()
         {
             foreach (var error in base.ConfigErrors()) yield return error;
+            if (!Enum.IsDefined(shapeMode)) yield return "Unknown shape mode.";
+            if (shapeMode == ShapeMode.NaturalProgression && (shapeWeightCurve == null ||
+                !ShapeCompensation.Valid(shapeWeightCurve, false) || shapeWeightCurve.Any(p => p.y < 0) ||
+                shapeWeightCurve.Evaluate(0) != 0))
+                yield return "NaturalProgression requires nonnegative virtual kg starting at zero on [0,1].";
+            if (shapeCompensation.Any(x => x?.bodyType == null || !x.Valid()) ||
+                shapeCompensation.GroupBy(x => x?.bodyType).Any(x => x.Count() > 1))
+                yield return "Use unique compensation bodies, positive scales and finite curves on [0,1].";
             if (rangeProvider != null && (!GrowthAPI.ValidProviderId(rangeProvider) || limitPolicy != GrowthLimitPolicy.ProfileOnly))
                 yield return "rangeProvider requires a namespaced provider ID and ProfileOnly.";
             if (!float.IsFinite(assignmentWeight) || assignmentWeight < 0f) yield return "assignmentWeight must be finite and nonnegative.";

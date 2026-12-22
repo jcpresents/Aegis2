@@ -93,7 +93,7 @@ internal static class NaturalHooks
             return;
         }
         // Older saves can contain an induced sprite even without natural data.
-        if (GrowthAPI.GetCondition(p) is Hediff_GrowthMass growth && growth.CurrentStage?.naturalStageSteps > 0)
+        if (GrowthAPI.GetCondition(p) is Hediff_GrowthMass growth && (growth.CurrentStage?.naturalStageSteps > 0 || GrowthAPI.GetProfile(p)?.shapeMode == ShapeMode.NaturalProgression))
             growth.Refresh(false);
         if (state != null) p.Drawer?.renderer?.SetAllGraphicsDirty();
     }

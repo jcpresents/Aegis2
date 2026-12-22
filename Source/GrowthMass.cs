@@ -15,6 +15,8 @@ namespace GrowthMass
         private BodyTypeDef originalBody, appliedBody;
         internal BodyTypeDef UnderlyingBody => originalBody;
         internal bool OverridesBody { get; private set; }
+        internal GrowthStageDef visualStage;
+        internal NaturalProfileDef visualChain;
         private GrowthStageDef lastStage;
         private float lastMass = -1f;
         private float lastLimit = -1f;
@@ -96,6 +98,8 @@ namespace GrowthMass
             bool overrides = OverridesBody;
             Scribe_Values.Look(ref overrides, "gmOverridesBody", false);
             if (Scribe.mode == LoadSaveMode.LoadingVars) OverridesBody = overrides;
+            Scribe_Defs.Look(ref visualStage, "gmVisualStage");
+            Scribe_Defs.Look(ref visualChain, "gmVisualChain");
             Scribe_Defs.Look(ref lastStage, "lastStage");
             Scribe_Values.Look(ref lastMass, "lastMass", -1f);
             Scribe_Values.Look(ref lastLimit, "lastLimit", -1f);
@@ -142,7 +146,26 @@ namespace GrowthMass
             float limit = GrowthAPI.GetTransformationRange(pawn);
             float previousLimit = lastLimit < 0f ? limit : lastLimit;
             var stage = GrowthAPI.GetProfile(pawn)?.HystereticStage(Mathf.Clamp01(mass / limit), resetStage ? null : lastStage);
-            var target = mass > 0f ? GrowthAPI.ResolveBodyType(pawn, GrowthAPI.GetProfile(pawn), stage) : null;
+            if (appliedBody != null && pawn.story?.bodyType != appliedBody)
+            {
+                originalBody = appliedBody = null;
+                visualStage = null;
+            }
+            var current = GrowthAPI.GetProfile(pawn);
+            if (resetStage || mass <= 0 || current?.shapeMode != ShapeMode.NaturalProgression)
+            {
+                visualStage = null;
+                visualChain = null;
+            }
+            BodyTypeDef target = null;
+            if (mass > 0 && current?.shapeMode == ShapeMode.NaturalProgression)
+            {
+                var shape = VisualShape.Resolve(pawn, current, this);
+                visualStage = shape.Stage;
+                visualChain = shape.Chain;
+                target = shape.Override;
+            }
+            else if (mass > 0) target = GrowthAPI.ResolveBodyType(pawn, current, stage);
             bool bodyChanged = false;
             if (pawn.story != null)
             {
@@ -152,7 +175,6 @@ namespace GrowthMass
                     NaturalState.Get(pawn)?.ReleaseBody(pawn);
                     bodyChanged = before != pawn.story.bodyType;
                 }
-                if (appliedBody != null && pawn.story.bodyType != appliedBody) { originalBody = null; appliedBody = null; }
                 if (target == null) { if (appliedBody != null) { RestoreBody(); bodyChanged = true; } else originalBody = null; }
                 else if (pawn.story.bodyType != target)
                 {
@@ -206,7 +228,12 @@ namespace GrowthMass
         public static GrowthProfileDef GetProfile(Pawn pawn) => Condition(pawn)?.profile ?? GrowthRaceRules.DefaultProfile(pawn);
         public static GrowthRaceRuleDef GetRaceRule(Pawn pawn) => GrowthRaceRules.Get(pawn);
         // Null means preserve/restore the baseline body, not an invalid body type.
-        public static BodyTypeDef ResolveBodyType(Pawn pawn, GrowthProfileDef profile, GrowthStageDef stage) => GrowthRaceRules.Resolve(pawn, profile, stage);
+        public static BodyTypeDef ResolveBodyType(Pawn pawn, GrowthProfileDef profile, GrowthStageDef stage) => profile?.shapeMode switch
+        {
+            ShapeMode.PreserveShape => null,
+            ShapeMode.NaturalProgression => VisualShape.Resolve(pawn, profile, Condition(pawn)).Override,
+            _ => GrowthRaceRules.Resolve(pawn, profile, stage)
+        };
         public static float GetBaseMaxMass(Pawn pawn) => GetProfile(pawn)?.Limit ?? Mathf.Max(.001f, MaxMass);
         public static float GetMaxMass(Pawn pawn)
         {
@@ -245,10 +272,17 @@ namespace GrowthMass
             if (GetRealizedMass(p) <= 0f) return 0f;
             return Mathf.Max(0f, GetRealizedMass(p) * GrowthProfileDef.Eval(GetProfile(p)?.physicalMassCurve, GetRealizedNormalized(p)) * (GetStage(p)?.physicalMassFactor ?? 1f));
         }
-        public static Vector2 GetHeadOffset(Pawn p) => (GetStage(p)?.headOffset ?? Vector2.zero) + new Vector2(GrowthProfileDef.Eval(GetProfile(p)?.headOffsetXCurve, GetRealizedNormalized(p), 0f), GrowthProfileDef.Eval(GetProfile(p)?.headOffsetYCurve, GetRealizedNormalized(p), 0f));
+        public static Vector2 GetHeadOffset(Pawn p) => Compensation(p).Offset + (GetStage(p)?.headOffset ?? Vector2.zero) + new Vector2(GrowthProfileDef.Eval(GetProfile(p)?.headOffsetXCurve, GetRealizedNormalized(p), 0f), GrowthProfileDef.Eval(GetProfile(p)?.headOffsetYCurve, GetRealizedNormalized(p), 0f));
         private static float Curve(Pawn p, SimpleCurve c) => GrowthProfileDef.Eval(c, GetRealizedNormalized(p));
         public static float GetVisualScale(Pawn p) => GetRealizedMass(p) <= 0f ? 1f : Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodyScaleCurve) * (GetStage(p)?.bodyScale ?? 1f) * (GrowthRaceRules.Stage(p)?.bodyScaleFactor ?? 1f));
-        public static Vector2 GetBodyScale(Pawn p) => GetRealizedMass(p) <= 0f ? Vector2.one : new Vector2(GetVisualScale(p) * Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodyWidthCurve)), GetVisualScale(p) * Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodyHeightCurve)));
+        public static Vector2 GetBodyScale(Pawn p)
+        {
+            if (GetRealizedMass(p) <= 0f) return Vector2.one;
+            var adjust = Compensation(p);
+            float scale = GetVisualScale(p);
+            return new Vector2(scale * Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodyWidthCurve)) * adjust.Width,
+                scale * Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodyHeightCurve)) * adjust.Height);
+        }
         public static float GetHeadScale(Pawn p) => GetRealizedMass(p) <= 0f ? 1f : Mathf.Max(.01f, Curve(p, GetProfile(p)?.headScaleCurve ?? GetProfile(p)?.bodyScaleCurve) * (GetStage(p)?.headScale ?? 1f) * (GrowthRaceRules.Stage(p)?.headScaleFactor ?? 1f));
         public static float GetBodySizeFactor(Pawn p) => GetRealizedMass(p) <= 0f ? 1f : Mathf.Max(.01f, Curve(p, GetProfile(p)?.bodySizeCurve) * (GetStage(p)?.bodySizeMultiplier ?? 1f));
         public static event Action<Pawn, float, float> MassChanged;
