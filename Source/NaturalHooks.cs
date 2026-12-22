@@ -54,6 +54,9 @@ internal static class NaturalHooks
         After(typeof(Pawn), "TickInterval", nameof(Tick));
         After(typeof(Pawn), "SpawnSetup", nameof(Returned));
         After(typeof(PawnGenerator), "GenerateNewPawnInternal", nameof(Generated));
+        // Allow generation postfixes to offer a preference before the ordinary draw.
+        h.Patch(AccessTools.Method(typeof(PawnGenerator), nameof(PawnGenerator.GeneratePawn), new[] { typeof(PawnGenerationRequest) }),
+            postfix: new HarmonyMethod(typeof(NaturalHooks), nameof(FinalizeChoice)) { priority = Priority.Last });
         After(typeof(Thing), "Ingested", nameof(Eat));
         After(typeof(Pawn), "GetInspectString", nameof(Inspect));
         After(typeof(JoyGiver), "GetChance", nameof(Walk));
@@ -97,8 +100,12 @@ internal static class NaturalHooks
 
     private static void Generated(Pawn __result)
     {
-        InducedProfiles.For(__result);
         if (GrowthAPI.NaturalGrowthEnabled) NaturalState.Ensure(__result, true);
+    }
+
+    private static void FinalizeChoice(Pawn __result)
+    {
+        InducedProfiles.For(__result);
     }
 
     private static void Tick(Pawn __instance, int __0)

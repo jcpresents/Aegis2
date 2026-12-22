@@ -43,6 +43,15 @@ namespace GrowthMass
             if (entry == null) providerMasses.Add(new GrowthProviderRecord { id = id, requestedMass = kilograms, offeredCapacity = capacity ?? 0f });
             else { entry.requestedMass = kilograms; if (updateCapacity) entry.offeredCapacity = capacity ?? 0f; }
         }
+        internal float RangeOffer(string id, bool requireWinner)
+        {
+            if (providerMasses == null) return 0;
+            foreach (var record in providerMasses)
+                if (record?.id == id && record.offeredCapacity > 0 && float.IsFinite(record.offeredCapacity) &&
+                    (!requireWinner || (record.requestedMass > 0 && record.requestedMass >= Severity)))
+                    return record.offeredCapacity;
+            return 0;
+        }
         internal bool RemoveProvider(string id) { InitializeOwnership(); return providerMasses.RemoveAll(x => x.id == id) != 0; }
         internal bool RemoveUnregisteredProviders(Func<string,bool> registered)
         {
@@ -52,7 +61,7 @@ namespace GrowthMass
         internal float ResolveTarget(float limit)
         {
             float target = Mathf.Clamp(independentMass, 0f, GrowthAPI.GetBaseMaxMass(pawn));
-            foreach (var entry in ProviderMasses) target = Mathf.Max(target, Mathf.Min(entry.requestedMass, limit));
+            foreach (var entry in ProviderMasses) target = Mathf.Max(target, Mathf.Min(entry.requestedMass, GrowthAPI.ProviderLimit(pawn, entry.id, limit)));
             return target;
         }
         internal void ClampIndependent(float limit) { InitializeOwnership(); independentMass = Mathf.Clamp(independentMass, 0f, limit); }
@@ -69,7 +78,7 @@ namespace GrowthMass
             var settings = GrowthSettingsDef.Current;
             float seconds = target >= old ? p?.growthSeconds ?? -1f : p?.regressionSeconds ?? -1f;
             if (seconds < 0f) seconds = target >= old ? settings.growthSeconds : settings.regressionSeconds;
-            realizedMass = instant || seconds <= 0f || float.IsNaN(seconds) || float.IsInfinity(seconds) ? target : Mathf.MoveTowards(old, target, GrowthAPI.GetMaxMass(pawn) * Math.Max(0, delta) / (60f * seconds));
+            realizedMass = instant || seconds <= 0f || float.IsNaN(seconds) || float.IsInfinity(seconds) ? target : Mathf.MoveTowards(old, target, GrowthAPI.TimingReference(pawn) * Math.Max(0, delta) / (60f * seconds));
         }
         private int refreshTicks;
         public override bool ShouldRemove => false;
@@ -130,7 +139,7 @@ namespace GrowthMass
             if (pawn == null) return;
             InitializeRealized();
             float mass = RealizedMass;
-            float limit = GrowthAPI.GetMaxMass(pawn);
+            float limit = GrowthAPI.GetTransformationRange(pawn);
             float previousLimit = lastLimit < 0f ? limit : lastLimit;
             var stage = GrowthAPI.GetProfile(pawn)?.HystereticStage(Mathf.Clamp01(mass / limit), resetStage ? null : lastStage);
             var target = mass > 0f ? GrowthAPI.ResolveBodyType(pawn, GrowthAPI.GetProfile(pawn), stage) : null;
@@ -203,15 +212,33 @@ namespace GrowthMass
         {
             float limit = GetBaseMaxMass(pawn);
             var h = Condition(pawn);
-            if (GetProfile(pawn)?.limitPolicy != GrowthLimitPolicy.AllowProviderExpansion || h == null) return limit;
+            var profile = GetProfile(pawn);
+            if (h == null) return limit;
+            if (profile?.rangeProvider is string id)
+                return Mathf.Max(limit, h.RangeOffer(id, false));
+            if (profile?.limitPolicy != GrowthLimitPolicy.AllowProviderExpansion) return limit;
             foreach (var record in h.ProviderMasses)
                 if (record.offeredCapacity > limit && !float.IsNaN(record.offeredCapacity) && !float.IsInfinity(record.offeredCapacity)) limit = record.offeredCapacity;
             return limit;
         }
+        // An exclusive offer expands only its owner. Other requests keep the ordinary limit.
+        internal static float ProviderLimit(Pawn p, string id, float maximum) =>
+            GetProfile(p)?.rangeProvider is string owner && owner != id ? GetBaseMaxMass(p) : maximum;
+        internal static float TimingReference(Pawn p) =>
+            GetProfile(p)?.rangeProvider == null ? GetMaxMass(p) : GetBaseMaxMass(p);
+        public static float GetTransformationRange(Pawn p)
+        {
+            if (GetProfile(p)?.rangeProvider is string id)
+            {
+                float offer = Condition(p)?.RangeOffer(id, true) ?? 0f;
+                return offer > 0f ? offer : GetBaseMaxMass(p);
+            }
+            return GetMaxMass(p);
+        }
         public static float GetMass(Pawn pawn) { var h = Condition(pawn); return h == null ? 0f : Mathf.Clamp(h.Severity, 0f, GetMaxMass(pawn)); }
-        public static float GetNormalized(Pawn pawn) => Mathf.Clamp01(GetMass(pawn) / GetMaxMass(pawn));
+        public static float GetNormalized(Pawn pawn) => Mathf.Clamp01(GetMass(pawn) / GetTransformationRange(pawn));
         public static float GetRealizedMass(Pawn pawn) => Condition(pawn)?.RealizedMass ?? 0f;
-        public static float GetRealizedNormalized(Pawn pawn) => Mathf.Clamp01(GetRealizedMass(pawn) / GetMaxMass(pawn));
+        public static float GetRealizedNormalized(Pawn pawn) => Mathf.Clamp01(GetRealizedMass(pawn) / GetTransformationRange(pawn));
         public static GrowthStageDef GetStage(Pawn pawn) { var h = Condition(pawn); return h == null ? GetProfile(pawn)?.Stage(0f) : h.CurrentStage; }
         public static float GetAddedPhysicalMass(Pawn p)
         {
@@ -248,7 +275,11 @@ namespace GrowthMass
         {
             float limit = GetMaxMass(pawn);
             float target = h.ResolveTarget(limit);
-            if (old == target && (oldLimit < 0f || oldLimit == limit)) return old;
+            if (old == target && (oldLimit < 0f || oldLimit == limit))
+            {
+                if (GetProfile(pawn)?.rangeProvider != null) h.Refresh(false);
+                return old;
+            }
             h.InitializeRealized(); h.Severity = target; h.Advance(0); h.Refresh(true);
             float actual = GetMass(pawn);
             if (old != actual) Raise(MassChanged,pawn,old,actual);
@@ -266,7 +297,7 @@ namespace GrowthMass
         {
             float result = SetMass(p, kg);
             var h = Condition(p);
-            float highestProvider = h.ProviderMasses.Select(x => Mathf.Min(x.requestedMass, GetMaxMass(p))).DefaultIfEmpty(-1f).Max();
+            float highestProvider = h.ProviderMasses.Select(x => Mathf.Min(x.requestedMass, ProviderLimit(p, x.id, GetMaxMass(p)))).DefaultIfEmpty(-1f).Max();
             // A shadowed independent request must not instantly finish a provider's growth.
             if (highestProvider <= 0f || h.IndependentMass > highestProvider) { h.Advance(0, true); h.Refresh(true, true); }
             return result;

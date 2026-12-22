@@ -5,10 +5,21 @@ using Verse;
 
 namespace GrowthMass;
 
+public static partial class GrowthAPI
+{
+    // Reserve the automatic slot only before the first draw. Never change a saved choice.
+    public static bool TryInitialProfile(Pawn pawn, GrowthProfileDef preference) =>
+        preference != null && IsEligible(pawn) && pawn.thingIDNumber > 0 &&
+        GetRaceRule(pawn)?.defaultProfile == null && (GetCondition(pawn) as Hediff_GrowthMass)?.profile == null &&
+        InducedProfiles.TryAssign(pawn, preference);
+}
+
 internal static class InducedProfiles
 {
     // Keep the automatic choice independent of optional natural data and manual hediff overrides.
     private static readonly ConditionalWeakTable<Pawn, GrowthProfileDef> Choices = new();
+
+    internal static bool TryAssign(Pawn pawn, GrowthProfileDef preference) => Choices.TryAdd(pawn, preference);
 
     internal static GrowthProfileDef For(Pawn pawn)
     {

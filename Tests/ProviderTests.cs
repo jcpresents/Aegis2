@@ -377,6 +377,41 @@ static class ProviderTests
         Check(GrowthAPI.GetBaseMaxMass(loadedOffer) == 600f && GrowthAPI.GetMaxMass(loadedOffer) == 1600f &&
             GrowthAPI.GetIndependentMass(loadedOffer) == 600f && GrowthAPI.GetMass(loadedOffer) == 700f,
             "profile change adjusts independent base cap while retaining external offer");
+        foreach (float cap in new[] { 250f, 500f, 1000f, 2000f })
+        {
+            var ranged = new GrowthProfileDef { defName = "Ranged", maxMass = 1000, rangeProvider = alpha,
+                growthSeconds = 20, regressionSeconds = 30 };
+            ranged.stages.AddRange(profile.stages);
+            ranged.bodyWidthCurve = new SimpleCurve { new CurvePoint(0f,1f), new CurvePoint(1f,2f) };
+            ranged.bodyHeightCurve = new SimpleCurve { new CurvePoint(0f,1f), new CurvePoint(1f,3f) };
+            ranged.headOffsetXCurve = new SimpleCurve { new CurvePoint(0f,0f), new CurvePoint(1f,.5f) };
+            ranged.headOffsetYCurve = new SimpleCurve { new CurvePoint(0f,0f), new CurvePoint(1f,-.5f) };
+            var subject = Pawn(ranged);
+            GrowthAPI.SetProviderGrowth(subject, alpha, cap, cap);
+            Advance(subject, 60);
+            Check(GrowthAPI.GetRealizedMass(subject) == 50, $"50 units per second at {cap}");
+            Advance(subject, (int)(cap * .6f) - 60);
+            Check(GrowthAPI.GetRealizedNormalized(subject) == .5f, $"halfway at {cap}");
+            var axes = GrowthAPI.GetBodyScale(subject);
+            var offsets = GrowthAPI.GetHeadOffset(subject);
+            Check(axes.x == 1.5f && axes.y == 2f && offsets.x == .25f && offsets.y == -.25f &&
+                GrowthAPI.GetStage(subject) == broad, $"axis, offsets and stage at half of {cap}");
+            GrowthAPI.SetProviderGrowth(subject, alpha, cap, cap * 2);
+            Check(GrowthAPI.GetStage(subject) == normal && GrowthAPI.GetRealizedNormalized(subject) == .25f,
+                $"offer-only change refreshes stages at {cap}");
+            GrowthAPI.SetProviderGrowth(subject, alpha, cap, cap);
+            Advance(subject, (int)(cap * .6f));
+            Check(GrowthAPI.GetRealizedNormalized(subject) == 1 && GrowthAPI.GetRealizedMass(subject) == cap, $"full at {cap}");
+            GrowthAPI.SetProviderGrowth(subject, alpha, 1, cap);
+            Advance(subject, 90);
+            Check(GrowthAPI.GetRealizedMass(subject) == cap - 50, $"regression 50 in 90 ticks at {cap}");
+            ranged.growthSeconds = 20000;
+            GrowthAPI.SetProviderGrowth(subject, alpha, cap, cap);
+            Advance(subject, 30000);
+            Check(GrowthAPI.GetRealizedMass(subject) == cap - 25, $"pending rate 25 in half day at {cap}");
+            GrowthAPI.SetProviderGrowth(subject, beta, 1800, 2000);
+            Check(GrowthAPI.GetMass(subject) == Math.Max(1000, cap), $"second provider retains ordinary acceptance at {cap}");
+        }
         var orphanOffer = Pawn(expanding);
         GrowthAPI.SetMassImmediate(orphanOffer, 500f);
         var orphanRecords = (List<GrowthProviderRecord>)typeof(Hediff_GrowthMass)

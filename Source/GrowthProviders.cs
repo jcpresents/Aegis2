@@ -125,7 +125,7 @@ namespace GrowthMass
             if (h == null) return Array.AsReadOnly(Array.Empty<GrowthProviderContribution>());
             float limit = GetMaxMass(pawn);
             return Array.AsReadOnly(h.ProviderMasses.OrderBy(x => x.id, StringComparer.Ordinal)
-                .Select(x => new GrowthProviderContribution(x.id, x.requestedMass, Mathf.Min(x.requestedMass, limit), x.offeredCapacity))
+                .Select(x => new GrowthProviderContribution(x.id, x.requestedMass, Mathf.Min(x.requestedMass, ProviderLimit(pawn, x.id, limit)), x.offeredCapacity))
                 .ToArray());
         }
         internal static void CleanupPawnProviders(Pawn pawn)
@@ -135,6 +135,8 @@ namespace GrowthMass
             float old = GetMass(pawn);
             float oldLimit = GetMaxMass(pawn);
             if (h.RemoveUnregisteredProviders(id => registeredProviders.Contains(id))) ApplyTarget(pawn, h, old, oldLimit);
+            // A saved stage may predate the profile's range policy even when the offer is unchanged.
+            if (GetProfile(pawn)?.rangeProvider != null) h.Refresh(false);
         }
         internal static void CleanupUnregisteredProviders()
         {

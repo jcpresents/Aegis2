@@ -43,6 +43,7 @@ namespace GrowthMass
     {
         public float assignmentWeight; // zero opts out of automatic assignment
         public float maxMass; // zero inherits global
+        public string rangeProvider; // Optional provider whose offer defines full transformation.
         public GrowthLimitPolicy limitPolicy = GrowthLimitPolicy.ProfileOnly;
         public float growthSeconds = -1f, regressionSeconds = -1f;
         public SimpleCurve physicalMassCurve, headOffsetXCurve, headOffsetYCurve;
@@ -80,6 +81,8 @@ namespace GrowthMass
         public override IEnumerable<string> ConfigErrors()
         {
             foreach (var error in base.ConfigErrors()) yield return error;
+            if (rangeProvider != null && (!GrowthAPI.ValidProviderId(rangeProvider) || limitPolicy != GrowthLimitPolicy.ProfileOnly))
+                yield return "rangeProvider requires a namespaced provider ID and ProfileOnly.";
             if (!float.IsFinite(assignmentWeight) || assignmentWeight < 0f) yield return "assignmentWeight must be finite and nonnegative.";
             if (float.IsNaN(maxMass) || float.IsInfinity(maxMass) || maxMass < 0) yield return "maxMass must be finite and nonnegative.";
             if (!Enum.IsDefined(typeof(GrowthLimitPolicy), limitPolicy)) yield return "Unknown growth limit policy.";

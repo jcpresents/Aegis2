@@ -4,7 +4,7 @@ GrowthMass owns each pawn's transformation. The hediff stores independent growth
 
 ## Profile policy
 
-`GrowthProfileDef.limitPolicy` defaults to `ProfileOnly`. Its effective limit is the profile's base `Limit`; offers are saved but inactive. `AllowProviderExpansion` opts a profile into an effective limit equal to the greater of its base limit and all valid offers on that pawn. Independent growth remains capped at the base limit. Every external request is capped at the effective limit. Offers must be finite and strictly positive. No production profile opts in by default.
+`GrowthProfileDef.limitPolicy` defaults to `ProfileOnly`. Without a rangeProvider its effective limit is the profile's base `Limit`; offers are saved but inactive. `AllowProviderExpansion` opts a profile into an effective limit equal to the greater of its base limit and all valid offers on that pawn. Independent growth remains capped at the base limit. Every external request is capped at the effective limit. Offers must be finite and strictly positive. No production profile opts in by default.
 
 An authorized capacity offer establishes a shared physical ceiling for the pawn. It is not an exclusive allowance for the offering provider: another registered provider's request may use that ceiling under `AllowProviderExpansion`.
 
@@ -12,6 +12,14 @@ An authorized capacity offer establishes a shared physical ceiling for the pawn.
 <!-- Set this inside a complete GrowthProfileDef. -->
 <limitPolicy>AllowProviderExpansion</limitPolicy>
 ```
+
+## Optional provider-relative progress
+
+Add `<rangeProvider>your.package.id:subsystem</rangeProvider>` to a ProfileOnly profile to use one provider's positive offer for normalized curves while its request wins or ties a positive target. The provider owns its resource cap and should settle requests against it before publishing. GetMaxMass is the larger of the base and this offer. Only this provider can use the extra acceptance. Independent and other contributions retain their base limits. AllowProviderExpansion remains the separate shared policy.
+
+GetTransformationRange returns the winning offer, even below base. Without a winning offer a named profile uses its base range. Both GetNormalized and GetRealizedNormalized clamp against this range. Timing for a named profile always uses base units per configured full duration. Enlarging the offer leaves the rate unchanged. A range-only change can refresh the stage without a MassChanged or EffectiveLimitChanged event. For measurements read the current range directly.
+
+For first assignment, call GrowthAPI.TryInitialProfile(pawn, preference) from a generation postfix before growthmass.core finalizes the ordinary draw on GeneratePawn(PawnGenerationRequest). It returns false for existing automatic, explicit or race choices. A profile read can itself establish an automatic choice. Offer the preference before the first read. The selected automatic ID uses the existing gmInducedProfile save field.
 
 ## Public API
 
@@ -37,7 +45,7 @@ Provider IDs are case-sensitive and have exactly one colon with nonempty namespa
 
 ## Realized state and persistence
 
-When a limit falls, the target is clamped immediately, but realized kilograms remain unchanged and regress through the configured duration. Normalized target and realized progress are bounded to `[0,1]`. Physical mass and absolute kilogram graphic conditions use actual realized kilograms; normalized curves and stage and conditional graphics use the current effective limit. A limit-only transition refreshes stage and graphics without a fabricated realized-mass event. Map graphics and portraits use the existing renderer dirty call.
+When a limit falls, the target is clamped immediately, but realized kilograms remain unchanged and regress through the configured duration. Normalized target and realized progress are bounded to `[0,1]`. Physical mass and absolute kilogram graphic conditions use actual realized kilograms; normalized curves, stages and conditional graphics use the current transformation range. A limit-only transition refreshes stage and graphics without a fabricated realized-mass event. Map graphics and portraits use the existing renderer dirty call.
 
 The hediff saves `growthContributionVersion`, `independentGrowthMass`, `growthProviderMasses`, `realizedMass`, and `lastLimit`. A Phase 6B provider record without `offeredCapacity` loads with no offer. Older saves without ownership records initialize independent growth once from saved severity. Saved providers remain through deserialization so installed mods can register during startup or `LoadedGame`; GrowthMass removes unregistered requests and offers on the first playable update afterward. Registering later cannot restore a removed record. Restart after changing installed provider mods; hot removal is unsupported.
 
@@ -71,7 +79,7 @@ For conditional HAR graphics, a body addon's `<conditions>` list may contain the
 </li>
 ```
 
-`minProgress` and `maxProgress` use realized kilograms divided by the **effective** limit; changing an accepted capacity offer can therefore change eligibility without changing realized kilograms. Stage ranges follow numerically ordered profile checkpoints and their hysteresis. See `Examples/GM_ConditionalAddons.xml.disabled` for an inactive directional human addon with separate stage and kilogram examples. Removing the example patch restores production appearances.
+`minProgress` and `maxProgress` use realized kilograms divided by GetTransformationRange; changing an accepted capacity offer can therefore change eligibility without changing realized kilograms. Stage ranges follow numerically ordered profile checkpoints and their hysteresis. See `Examples/GM_ConditionalAddons.xml.disabled` for an inactive directional human addon with separate stage and kilogram examples. Removing the example patch restores production appearances.
 
 ## Load cleanup and undiscoverable pawns
 
